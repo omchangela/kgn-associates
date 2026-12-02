@@ -31,6 +31,15 @@ const Sidebar = ({ isOpen, onClose }) => {
             <span className={styles.navLabel}>Core Console</span>
 
             <Link
+              href="/report-list"
+              className={`${styles.navItem} ${isActive('/report-list') ? styles.active : ''}`}
+              onClick={onClose}
+            >
+              <ListChecks size={20} className={styles.navIcon} />
+              <span>Technical Reports</span>
+            </Link>
+
+            <Link
               href="/dashboard"
               className={`${styles.navItem} ${isActive('/dashboard') ? styles.active : ''}`}
               onClick={onClose}
@@ -55,15 +64,6 @@ const Sidebar = ({ isOpen, onClose }) => {
             >
               <FilePlus size={20} className={styles.navIcon} />
               <span>Fast Report Intake</span>
-            </Link>
-
-            <Link
-              href="/report-list"
-              className={`${styles.navItem} ${isActive('/report-list') ? styles.active : ''}`}
-              onClick={onClose}
-            >
-              <ListChecks size={20} className={styles.navIcon} />
-              <span>Certificates &amp; Reports</span>
             </Link>
           </nav>
         </div>

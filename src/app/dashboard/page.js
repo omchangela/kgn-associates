@@ -25,8 +25,11 @@ import {
   Calendar,
   FileSpreadsheet,
   X,
+  Inbox,
+  Send,
+  XCircle,
 } from 'lucide-react';
-import { propertyValuationAPI } from '@/services/api';
+import { propertyValuationAPI, apiRequest } from '@/services/api';
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import gsap from 'gsap';
@@ -39,10 +42,12 @@ import {
 const Dashboard = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [stats, setStats] = useState({
+    adminReports: 0,
+    fastIntakeReports: 0,
     totalValuations: 0,
-    completed: 0,
-    drafts: 0,
-    staff: 0,
+    acceptedValuations: 0,
+    rejectedValuations: 0,
+    inboxValuations: 0,
   });
   const [recentReports, setRecentReports] = useState([]);
   const [allReports, setAllReports] = useState([]);
@@ -63,14 +68,34 @@ const Dashboard = () => {
   useEffect(() => {
     async function loadData() {
       try {
-        const data    = await propertyValuationAPI.getAll('?limit=500');
+        const [data, assignRes] = await Promise.all([
+          propertyValuationAPI.getAll('?limit=500'),
+          apiRequest('/assignments').then((r) => r.json()).catch(() => ({ assignments: [] })),
+        ]);
         const results = data.results || [];
+        const assigns = assignRes?.assignments || [];
         setAllReports(results);
         setRecentReports(results.slice(0, 6));
-        const total = data.count || results.length;
-        const comp  = results.filter((r) => r.status === 'completed' || r.status === 'approved').length;
-        const drf   = results.filter((r) => r.status !== 'completed' && r.status !== 'approved').length;
-        setStats({ totalValuations: total, completed: comp, drafts: drf, staff: 0 });
+
+        const adminReports = assigns.length;
+        const fastIntakeReports = results.filter((r) => r.source === 'fast_intake').length;
+        const totalValuations = results.length;
+        const acceptedValuations =
+          results.filter((r) => r.status === 'completed' || r.status === 'approved').length +
+          assigns.filter((a) => a.status === 'accepted').length;
+        const rejectedValuations =
+          results.filter((r) => r.status === 'rejected').length +
+          assigns.filter((a) => a.status === 'declined' || a.status === 'rejected').length;
+        const inboxValuations = results.length + assigns.length;
+
+        setStats({
+          adminReports,
+          fastIntakeReports,
+          totalValuations,
+          acceptedValuations,
+          rejectedValuations,
+          inboxValuations,
+        });
       } catch (err) {
         console.error('Failed to load dashboard data:', err);
       } finally {
@@ -308,8 +333,36 @@ const Dashboard = () => {
               </div>
             </div>
 
-            {/* ── KPI Stat Cards ── */}
-            <div className={styles.statsRow} ref={statsRef}>
+            {/* ── KPI Stat Cards (6 Metrics) ── */}
+            <div className={styles.statsRow} ref={statsRef} style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))' }}>
+              {/* Admin Reports */}
+              <Link href="/report-list" style={{ textDecoration: 'none', color: 'inherit' }} className={`${styles.statCard} ${styles.statCardBlue}`}>
+                <div className={styles.statCardTop}>
+                  <div className={`${styles.statIconBox} ${styles.statIconBlue}`}>
+                    <Send size={22} />
+                  </div>
+                  <span className={`${styles.statTrend} ${styles.trendUp}`}>Allotted</span>
+                </div>
+                <div>
+                  <div className={styles.statValue}>{stats.adminReports}</div>
+                  <div className={styles.statLabel}>Admin Reports</div>
+                </div>
+              </Link>
+
+              {/* Fast Report Intake Reports */}
+              <Link href="/create-report" style={{ textDecoration: 'none', color: 'inherit' }} className={`${styles.statCard} ${styles.statCardAmber}`}>
+                <div className={styles.statCardTop}>
+                  <div className={`${styles.statIconBox} ${styles.statIconAmber}`}>
+                    <FileText size={22} />
+                  </div>
+                  <span className={`${styles.statTrend} ${styles.trendNeutral}`}>Fast Intake</span>
+                </div>
+                <div>
+                  <div className={styles.statValue}>{stats.fastIntakeReports}</div>
+                  <div className={styles.statLabel}>Fast Report Intake Reports</div>
+                </div>
+              </Link>
+
               {/* Total Valuations */}
               <div className={`${styles.statCard} ${styles.statCardGold}`}>
                 <div className={styles.statCardTop}>
@@ -317,62 +370,56 @@ const Dashboard = () => {
                     <Building2 size={22} />
                   </div>
                   <span className={`${styles.statTrend} ${styles.trendUp}`}>
-                    <TrendingUp size={12} /> Active
+                    <TrendingUp size={12} /> Total
                   </span>
                 </div>
                 <div>
-                  <div className={styles.statValue}>{stats.totalValuations || '—'}</div>
+                  <div className={styles.statValue}>{stats.totalValuations}</div>
                   <div className={styles.statLabel}>Total Valuations</div>
                 </div>
               </div>
 
-              {/* Completed */}
+              {/* Accepted Valuations */}
               <div className={`${styles.statCard} ${styles.statCardGreen}`}>
                 <div className={styles.statCardTop}>
                   <div className={`${styles.statIconBox} ${styles.statIconGreen}`}>
                     <CheckCircle2 size={22} />
                   </div>
-                  <span className={`${styles.statTrend} ${styles.trendUp}`}>
-                    <TrendingUp size={12} /> Done
-                  </span>
+                  <span className={`${styles.statTrend} ${styles.trendUp}`}>Accepted</span>
                 </div>
                 <div>
-                  <div className={styles.statValue}>{stats.completed || '—'}</div>
-                  <div className={styles.statLabel}>Completed Reports</div>
+                  <div className={styles.statValue}>{stats.acceptedValuations}</div>
+                  <div className={styles.statLabel}>Accepted Valuations</div>
                 </div>
               </div>
 
-              {/* Drafts */}
+              {/* Rejected Valuations */}
               <div className={`${styles.statCard} ${styles.statCardAmber}`}>
                 <div className={styles.statCardTop}>
-                  <div className={`${styles.statIconBox} ${styles.statIconAmber}`}>
-                    <Clock size={22} />
+                  <div className={`${styles.statIconBox}`} style={{ background: 'rgba(239, 68, 68, 0.12)', color: '#dc2626' }}>
+                    <XCircle size={22} />
                   </div>
-                  <span className={`${styles.statTrend} ${styles.trendNeutral}`}>
-                    In Progress
-                  </span>
+                  <span className={styles.statTrend} style={{ color: '#dc2626' }}>Declined</span>
                 </div>
                 <div>
-                  <div className={styles.statValue}>{stats.drafts || '—'}</div>
-                  <div className={styles.statLabel}>Pending Drafts</div>
+                  <div className={styles.statValue}>{stats.rejectedValuations}</div>
+                  <div className={styles.statLabel}>Rejected Valuations</div>
                 </div>
               </div>
 
-              {/* Schedules */}
-              <div className={`${styles.statCard} ${styles.statCardBlue}`}>
+              {/* Inbox Valuations */}
+              <Link href="/report-list" style={{ textDecoration: 'none', color: 'inherit' }} className={`${styles.statCard} ${styles.statCardBlue}`}>
                 <div className={styles.statCardTop}>
                   <div className={`${styles.statIconBox} ${styles.statIconBlue}`}>
-                    <BarChart3 size={22} />
+                    <Inbox size={22} />
                   </div>
-                  <span className={`${styles.statTrend} ${styles.trendUp}`}>
-                    <TrendingUp size={12} /> v2.6
-                  </span>
+                  <span className={`${styles.statTrend} ${styles.trendUp}`}>Inbox</span>
                 </div>
                 <div>
-                  <div className={styles.statValue}>10</div>
-                  <div className={styles.statLabel}>Standard Schedules</div>
+                  <div className={styles.statValue}>{stats.inboxValuations}</div>
+                  <div className={styles.statLabel}>Inbox Valuations</div>
                 </div>
-              </div>
+              </Link>
             </div>
 
             {/* ── Middle Section: Chart + Quick Actions ── */}

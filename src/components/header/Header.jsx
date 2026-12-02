@@ -10,7 +10,7 @@ const ROUTE_LABELS = {
   '/dashboard':       'Valuation Dashboard',
   '/property-values': 'Property Values',
   '/create-report':   'Fast Report Intake',
-  '/report-list':     'Certificates & Reports',
+  '/report-list':     'Technical Reports',
   '/employees':       'Valuers & Staff',
 };
 

@@ -1088,6 +1088,37 @@ const PropertyValues = () => {
                         </div>
                       )}
 
+                      <h2 className={styles.sectionHeading}>Configuration Options</h2>
+                      <div className={styles.card}>
+                        <div className={styles.formGrid}>
+                          <SelectField
+                            label="Property / Unit Configuration"
+                            section="propertyIdentification"
+                            field="configuration"
+                            options={[
+                              { value: '', label: 'Select Configuration' },
+                              { value: '1 BHK', label: '1 BHK' },
+                              { value: '2 BHK', label: '2 BHK' },
+                              { value: '3 BHK', label: '3 BHK' },
+                              { value: '4 BHK', label: '4 BHK' },
+                              { value: 'Duplex', label: 'Duplex' },
+                              { value: 'Independent House', label: 'Independent House' },
+                              { value: 'Commercial', label: 'Commercial Shop / Office' },
+                              { value: 'Open Plot', label: 'Open Plot' },
+                              { value: 'others', label: 'Others (Manual Entry)' },
+                            ]}
+                          />
+                          {formData.propertyIdentification?.configuration === 'others' && (
+                            <InputGroup label="Custom Configuration" placeholder="Enter configuration..." section="propertyIdentification" field="other_configuration" />
+                          )}
+                          <InputGroup label="No. of Bedrooms" placeholder="e.g. 2" type="number" section="propertyIdentification" field="bedrooms" />
+                          <InputGroup label="No. of Bathrooms / Toilets" placeholder="e.g. 2" type="number" section="propertyIdentification" field="bathrooms" />
+                          <InputGroup label="No. of Kitchens" placeholder="e.g. 1" type="number" section="propertyIdentification" field="kitchens" />
+                          <InputGroup label="No. of Halls / Living" placeholder="e.g. 1" type="number" section="propertyIdentification" field="halls" />
+                          <InputGroup label="No. of Balconies" placeholder="e.g. 1" type="number" section="propertyIdentification" field="balconies" />
+                        </div>
+                      </div>
+
                       <h2 className={styles.sectionHeading}>Approval Details</h2>
                       <div className={styles.card}>
                         <div className={styles.radioList}>

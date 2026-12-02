@@ -141,14 +141,20 @@ export async function POST(req) {
 export async function PATCH(req) {
   try {
     const body = await req.json();
-    const { id, status } = body;
+    const { id, status, action_note, accepted_at, hold_started_at, hold_until } = body;
     if (!id || !status) {
       return NextResponse.json({ error: 'id and status are required' }, { status: 400 });
     }
+    const extra = {
+      ...(action_note !== undefined ? { action_note } : {}),
+      ...(accepted_at !== undefined ? { accepted_at } : {}),
+      ...(hold_started_at !== undefined ? { hold_started_at } : {}),
+      ...(hold_until !== undefined ? { hold_until } : {}),
+    };
     try {
-      await updateAssignmentStatus(id, status);
+      await updateAssignmentStatus(id, status, extra);
     } catch (_) { }
-    memoryStore.updateAssignmentStatus(id, status);
+    memoryStore.updateAssignmentStatus(id, status, extra);
     return NextResponse.json({ success: true });
   } catch (err) {
     return NextResponse.json({ error: err.message }, { status: 500 });

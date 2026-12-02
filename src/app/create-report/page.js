@@ -8,18 +8,18 @@ import Header from '@/components/header/Header';
 import Footer from '@/components/footer/Footer';
 import { propertyValuationAPI } from '@/services/api';
 import gsap from 'gsap';
-import { FilePlus, Building, Landmark, ArrowRight, ShieldCheck } from 'lucide-react';
+import { FilePlus, ArrowRight } from 'lucide-react';
 import { ApprovedValuerBadge } from '@/components/common/SvgDecorations';
 
 const CreateReport = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [formData, setFormData] = useState({
     report_name: '',
-    bank_name: 'State Bank of India',
+    contact_number: '',
+    bank_name: '',
+    branch_name: '',
     property_id: '',
-    report_type: 'valuation',
-    custom_report_type: '',
-    priority: 'high',
+    report_type: '',
     description: '',
   });
   const [loading, setLoading] = useState(false);
@@ -53,26 +53,28 @@ const CreateReport = () => {
       return;
     }
 
-    const resolvedDossierType =
-      formData.report_type === 'others'
-        ? formData.custom_report_type.trim() || 'Custom Valuation'
-        : formData.report_type;
-
     setLoading(true);
     try {
-      await propertyValuationAPI.create({
+      const created = await propertyValuationAPI.create({
+        source: 'fast_intake',
+        status: 'under_review',
         institutionDetails: {
-          loan_application_id: formData.property_id || `APP-${Date.now().toString().slice(-6)}`,
-          applicant_name: formData.report_name,
-          bank_name: formData.bank_name,
-          product_loan_type: resolvedDossierType,
+          loan_application_id: formData.property_id.trim(),
+          applicant_name: formData.report_name.trim(),
+          applicant_contact_number: formData.contact_number.trim(),
+          bank_name: formData.bank_name.trim(),
+          branch_name: formData.branch_name.trim(),
+          product_loan_type: formData.report_type.trim(),
+          date_of_report: new Date().toISOString().split('T')[0],
         },
         propertyIdentification: {
-          locality_name: formData.description || 'Hyderabad',
+          address_as_per_actual_site: formData.description.trim(),
+          locality_name: formData.description.trim(),
         },
       });
-      alert('Valuation report initiated! Redirecting to full 10-Tab Valuation Form...');
-      router.push('/property-values');
+      const kgnId = created?.report_number || '';
+      alert(`Valuation entry submitted to Admin Panel!${kgnId ? ` KGN ID: ${kgnId}` : ''}`);
+      router.push('/report-list');
     } catch (err) {
       alert(`Error creating report: ${err.message}`);
     } finally {
@@ -93,12 +95,12 @@ const CreateReport = () => {
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
                 <ApprovedValuerBadge size={16} />
                 <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                  Intake &amp; Onboarding Spec
+                  Manual Entry &bull; Syncs to Admin Panel
                 </span>
               </div>
               <h1 className={styles.pageTitle}>Create Valuation Entry</h1>
               <p className={styles.subHeading}>
-                Initiate a certified valuation dossier for banking inspection and engineering valuation
+                Enter all valuation details manually — entries reflect immediately in the Admin Panel
               </p>
             </div>
 
@@ -109,7 +111,7 @@ const CreateReport = () => {
                   <input
                     type="text"
                     name="report_name"
-                    placeholder="e.g. Mohammed Rafi & Sons"
+                    placeholder="Enter applicant / borrower name"
                     className={styles.input}
                     value={formData.report_name}
                     onChange={handleChange}
@@ -118,26 +120,54 @@ const CreateReport = () => {
                 </div>
 
                 <div className={styles.inputGroup}>
-                  <label>Lending Institution / Bank</label>
-                  <select
-                    name="bank_name"
-                    className={styles.select}
-                    value={formData.bank_name}
+                  <label>Applicant Contact Number</label>
+                  <input
+                    type="tel"
+                    name="contact_number"
+                    placeholder="Enter mobile number"
+                    className={styles.input}
+                    value={formData.contact_number}
                     onChange={handleChange}
-                  >
-                    <option value="State Bank of India">State Bank of India</option>
-                    <option value="HDFC Bank Ltd.">HDFC Bank Ltd.</option>
-                    <option value="ICICI Bank Ltd.">ICICI Bank Ltd.</option>
-                    <option value="Axis Bank">Axis Bank</option>
-                    <option value="Punjab National Bank">Punjab National Bank</option>
-                    <option value="Bank of Baroda">Bank of Baroda</option>
-                    <option value="Canara Bank">Canara Bank</option>
-                    <option value="Union Bank of India">Union Bank of India</option>
-                  </select>
+                  />
                 </div>
 
                 <div className={styles.inputGroup}>
-                  <label>Loan Application / Reference ID</label>
+                  <label>Lending Institution / Bank (Manual Entry)</label>
+                  <input
+                    type="text"
+                    name="bank_name"
+                    list="kgn-bank-suggestions"
+                    placeholder="Type any bank or institution name..."
+                    className={styles.input}
+                    value={formData.bank_name}
+                    onChange={handleChange}
+                  />
+                  <datalist id="kgn-bank-suggestions">
+                    <option value="State Bank of India" />
+                    <option value="Vistaar Financial Services Pvt. Ltd." />
+                    <option value="Tyger Capital Pvt. Ltd." />
+                    <option value="HDFC Bank Ltd." />
+                    <option value="ICICI Bank Ltd." />
+                    <option value="Axis Bank" />
+                    <option value="Mas Financial Services Ltd." />
+                    <option value="Muthoot Fincorp Ltd." />
+                  </datalist>
+                </div>
+
+                <div className={styles.inputGroup}>
+                  <label>Branch Name</label>
+                  <input
+                    type="text"
+                    name="branch_name"
+                    placeholder="Enter branch name"
+                    className={styles.input}
+                    value={formData.branch_name}
+                    onChange={handleChange}
+                  />
+                </div>
+
+                <div className={styles.inputGroup}>
+                  <label>Loan Application / Bank Case ID</label>
                   <input
                     type="text"
                     name="property_id"
@@ -149,36 +179,31 @@ const CreateReport = () => {
                 </div>
 
                 <div className={styles.inputGroup}>
-                  <label>Valuation Dossier Type</label>
-                  <select
+                  <label>Valuation Dossier Type (Manual Entry)</label>
+                  <input
+                    type="text"
                     name="report_type"
-                    className={styles.select}
+                    list="kgn-dossier-suggestions"
+                    placeholder="Type dossier / case type (e.g. REGULAR, FRESH, AUDIT)..."
+                    className={styles.input}
                     value={formData.report_type}
                     onChange={handleChange}
-                  >
-                    <option value="valuation">Full Residential &amp; Commercial Valuation</option>
-                    <option value="inspection">Site Inspection &amp; Progress Valuation</option>
-                    <option value="market">Fair Market Value &amp; Realizable Estimate</option>
-                    <option value="others">Others (Manual Entry)</option>
-                  </select>
-                  {formData.report_type === 'others' && (
-                    <input
-                      type="text"
-                      name="custom_report_type"
-                      placeholder="Enter custom Valuation Dossier Type..."
-                      className={styles.input}
-                      style={{ marginTop: '8px' }}
-                      value={formData.custom_report_type}
-                      onChange={handleChange}
-                    />
-                  )}
+                  />
+                  <datalist id="kgn-dossier-suggestions">
+                    <option value="Full Residential & Commercial Valuation" />
+                    <option value="Site Inspection & Progress Valuation" />
+                    <option value="Fair Market Value & Realizable Estimate" />
+                    <option value="REGULAR" />
+                    <option value="FRESH" />
+                    <option value="AUDIT" />
+                  </datalist>
                 </div>
 
                 <div className={styles.inputGroup} style={{ gridColumn: '1 / -1' }}>
                   <label>Property Address / Locality</label>
                   <textarea
                     name="description"
-                    placeholder="Enter locality, plot/flat number, road and city..."
+                    placeholder="Enter full property address, survey no., plot/flat no., and city..."
                     className={styles.textarea}
                     rows="3"
                     value={formData.description}
@@ -202,7 +227,7 @@ const CreateReport = () => {
                   disabled={loading}
                 >
                   <FilePlus size={18} />
-                  <span>{loading ? 'Creating Dossier...' : 'Initiate Valuation Dossier'}</span>
+                  <span>{loading ? 'Submitting...' : 'Submit Valuation Entry'}</span>
                   <ArrowRight size={16} />
                 </button>
               </div>

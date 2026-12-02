@@ -447,11 +447,15 @@ class MemoryStore {
     return item;
   }
 
-  updateAssignmentStatus(id, status) {
+  updateAssignmentStatus(id, status, extra = {}) {
     this.assignments = this.assignments || [];
     const item = this.assignments.find((a) => a.id === id);
     if (!item) return false;
     item.status = status;
+    if (extra.action_note !== undefined) item.action_note = extra.action_note;
+    if (extra.accepted_at !== undefined) item.accepted_at = extra.accepted_at;
+    if (extra.hold_started_at !== undefined) item.hold_started_at = extra.hold_started_at;
+    if (extra.hold_until !== undefined) item.hold_until = extra.hold_until;
     item.updated_at = new Date().toISOString();
     return true;
   }

@@ -60,6 +60,13 @@ export const initialFormData = {
     plan_validity: true,
     approving_authority: '',
     approved_usage: '',
+    configuration: '',
+    other_configuration: '',
+    bedrooms: '',
+    bathrooms: '',
+    kitchens: '',
+    halls: '',
+    balconies: '',
   },
   scheduleDetails: {
     east_boundary_docs: '',

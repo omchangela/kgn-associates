@@ -225,6 +225,18 @@ async function ensureTables() {
     try {
       await p.query(`ALTER TABLE assignments ADD COLUMN attachments LONGTEXT`);
     } catch (e) {}
+    try {
+      await p.query(`ALTER TABLE assignments ADD COLUMN action_note TEXT`);
+    } catch (e) {}
+    try {
+      await p.query(`ALTER TABLE assignments ADD COLUMN accepted_at VARCHAR(64) DEFAULT ''`);
+    } catch (e) {}
+    try {
+      await p.query(`ALTER TABLE assignments ADD COLUMN hold_started_at VARCHAR(64) DEFAULT ''`);
+    } catch (e) {}
+    try {
+      await p.query(`ALTER TABLE assignments ADD COLUMN hold_until VARCHAR(64) DEFAULT ''`);
+    } catch (e) {}
   } catch (err) {
     console.warn('[MySQL Initialization Note]:', err.message);
   }
@@ -603,8 +615,27 @@ export async function createAssignment(data) {
   return { ...row, attachments: Array.isArray(data.attachments) ? data.attachments : [] };
 }
 
-export async function updateAssignmentStatus(id, status) {
-  await query(`UPDATE assignments SET status = ? WHERE id = ?`, [status, id]);
+export async function updateAssignmentStatus(id, status, extra = {}) {
+  const fields = ['status = ?'];
+  const params = [status];
+  if (extra.action_note !== undefined) {
+    fields.push('action_note = ?');
+    params.push(extra.action_note);
+  }
+  if (extra.accepted_at !== undefined) {
+    fields.push('accepted_at = ?');
+    params.push(extra.accepted_at);
+  }
+  if (extra.hold_started_at !== undefined) {
+    fields.push('hold_started_at = ?');
+    params.push(extra.hold_started_at);
+  }
+  if (extra.hold_until !== undefined) {
+    fields.push('hold_until = ?');
+    params.push(extra.hold_until);
+  }
+  params.push(id);
+  await query(`UPDATE assignments SET ${fields.join(', ')} WHERE id = ?`, params);
   return true;
 }
 
