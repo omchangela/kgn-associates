@@ -5,7 +5,7 @@ import styles from './PropertyValues.module.css';
 import Sidebar from '@/components/sidebar/Sidebar';
 import Header from '@/components/header/Header';
 import Footer from '@/components/footer/Footer';
-import { Calendar, ChevronRight, ChevronDown, Plus, Trash2, Upload, PenTool, RotateCcw, Lock, Unlock, ShieldCheck } from 'lucide-react';
+import { Calendar, ChevronRight, ChevronDown, Plus, Trash2, Upload, PenTool, RotateCcw, Lock, Unlock, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import { propertyValuationAPI } from '@/services/api';
 import { initialFormData, getSampleFormData, sanitizePayload, parseNumber, roundCoord, emptyPhoto, emptyPhotoGroup } from './propertyFormState';
 import gsap from 'gsap';
@@ -69,6 +69,250 @@ const PropertyValues = () => {
   const [isAdmin, setIsAdmin] = useState(false);
   const [kgnCaseId, setKgnCaseId] = useState('');
   const tabContentRef = useRef(null);
+
+  const defaultTabConfig = {
+    tab1: { institution: true, basic: true },
+    tab2: { docs: true, actual: true, plan: true },
+    tab3: { actual: true, docs: true, plan: true },
+    tab5: { actual: true, docs: true, plan: true },
+    tab6: { actual: true, docs: true, plan: true, guideline: true },
+    tab9: { characteristics: true, ndma: true, remarks: true },
+  };
+  const [tabConfig, setTabConfig] = useState(defaultTabConfig);
+  const [openConfigTab, setOpenConfigTab] = useState(null);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('kgn_10tab_config');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        setTabConfig((prev) => ({
+          tab1: { ...prev.tab1, ...(parsed.tab1 || {}) },
+          tab2: { ...prev.tab2, ...(parsed.tab2 || {}) },
+          tab3: { ...prev.tab3, ...(parsed.tab3 || {}) },
+          tab5: { ...prev.tab5, ...(parsed.tab5 || {}) },
+          tab6: { ...prev.tab6, ...(parsed.tab6 || {}) },
+          tab9: { ...prev.tab9, ...(parsed.tab9 || {}) },
+        }));
+      }
+    } catch {}
+  }, []);
+
+  const toggleTabConfigOption = (tabKey, optionKey) => {
+    setTabConfig((prev) => {
+      const updated = {
+        ...prev,
+        [tabKey]: {
+          ...prev[tabKey],
+          [optionKey]: !prev[tabKey][optionKey],
+        },
+      };
+      try {
+        localStorage.setItem('kgn_10tab_config', JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+  };
+
+  const resetAllTabConfig = () => {
+    setTabConfig(defaultTabConfig);
+    try {
+      localStorage.setItem('kgn_10tab_config', JSON.stringify(defaultTabConfig));
+    } catch {}
+  };
+
+  const MASTER_CONFIG_GROUPS = [
+    {
+      tabKey: 'tab1',
+      title: 'Tab 1: Institution Details',
+      options: [
+        { key: 'institution', label: 'Institution' },
+        { key: 'basic', label: 'Basic' },
+      ],
+    },
+    {
+      tabKey: 'tab2',
+      title: 'Tab 2: Property Identification Details',
+      options: [
+        { key: 'docs', label: 'Address as per Document' },
+        { key: 'actual', label: 'Address as per Actual' },
+        { key: 'plan', label: 'Address as per Plan' },
+      ],
+    },
+    {
+      tabKey: 'tab3',
+      title: 'Tab 3: Demarcation Details',
+      options: [
+        { key: 'actual', label: 'As Per Actual Visit' },
+        { key: 'docs', label: 'As per Documents' },
+        { key: 'plan', label: 'As Per Plan' },
+      ],
+    },
+    {
+      tabKey: 'tab5',
+      title: 'Tab 5: Technical Details & Measurements',
+      options: [
+        { key: 'actual', label: 'As per Actual' },
+        { key: 'docs', label: 'As per Documents' },
+        { key: 'plan', label: 'As per Plan' },
+      ],
+    },
+    {
+      tabKey: 'tab6',
+      title: 'Tab 6: Property Market Value Assessment',
+      options: [
+        { key: 'actual', label: 'As per Actual' },
+        { key: 'docs', label: 'As per Documents' },
+        { key: 'plan', label: 'As per Plan' },
+        { key: 'guideline', label: 'Property Guideline Value Assessment' },
+      ],
+    },
+    {
+      tabKey: 'tab9',
+      title: 'Tab 9: Characteristics of Property Specifications',
+      options: [
+        { key: 'characteristics', label: 'Property Characteristics' },
+        { key: 'ndma', label: 'NDMA Parameters' },
+        { key: 'remarks', label: 'Others Remarks' },
+      ],
+    },
+  ];
+
+  const renderMasterConfigBar = () => {
+    const totalOptions = MASTER_CONFIG_GROUPS.reduce((sum, g) => sum + g.options.length, 0);
+    const activeCount = MASTER_CONFIG_GROUPS.reduce(
+      (sum, g) => sum + g.options.filter((o) => (tabConfig[g.tabKey] || {})[o.key] !== false).length,
+      0
+    );
+    const isOpen = openConfigTab === 'master';
+    return (
+      <div style={{ marginBottom: '18px', width: isOpen ? '100%' : 'auto' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <button
+            type="button"
+            onClick={() => setOpenConfigTab(isOpen ? null : 'master')}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '7px',
+              padding: '7px 14px',
+              borderRadius: '8px',
+              border: isOpen ? '1px solid #C9A84C' : '1px solid rgba(201, 168, 76, 0.45)',
+              background: isOpen ? 'rgba(201, 168, 76, 0.2)' : 'rgba(201, 168, 76, 0.08)',
+              color: 'var(--primary-gold, #C9A84C)',
+              fontSize: '0.84rem',
+              fontWeight: 600,
+              cursor: 'pointer',
+              transition: 'all 0.15s ease',
+            }}
+          >
+            <SlidersHorizontal size={15} />
+            <span>Configure Fields</span>
+            <span style={{
+              fontSize: '0.75rem',
+              padding: '1px 7px',
+              borderRadius: '999px',
+              background: 'rgba(201, 168, 76, 0.22)',
+              fontWeight: 700,
+            }}>
+              {activeCount}/{totalOptions}
+            </span>
+          </button>
+        </div>
+        {isOpen && (
+          <div
+            style={{
+              marginTop: '12px',
+              padding: '16px 18px',
+              borderRadius: '10px',
+              background: 'rgba(201, 168, 76, 0.06)',
+              border: '1px solid rgba(201, 168, 76, 0.35)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+              <span style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--primary-gold, #C9A84C)' }}>
+                Configure Visible Sections & Columns Across All Tabs
+              </span>
+              <button
+                type="button"
+                onClick={resetAllTabConfig}
+                style={{
+                  padding: '5px 12px',
+                  borderRadius: '6px',
+                  border: '1px solid rgba(148, 163, 184, 0.35)',
+                  background: 'transparent',
+                  color: 'var(--text-secondary)',
+                  fontSize: '0.78rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                Show All
+              </button>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '12px' }}>
+              {MASTER_CONFIG_GROUPS.map((group) => {
+                const cfg = tabConfig[group.tabKey] || {};
+                return (
+                  <div
+                    key={group.tabKey}
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: '8px',
+                      background: 'rgba(255, 255, 255, 0.03)',
+                      border: '1px solid rgba(201, 168, 76, 0.2)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '8px',
+                    }}
+                  >
+                    <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                      {group.title}
+                    </span>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                      {group.options.map((opt) => {
+                        const checked = cfg[opt.key] !== false;
+                        return (
+                          <label
+                            key={opt.key}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              padding: '5px 10px',
+                              borderRadius: '18px',
+                              cursor: 'pointer',
+                              fontSize: '0.79rem',
+                              fontWeight: checked ? 600 : 500,
+                              border: checked ? '1px solid #C9A84C' : '1px solid rgba(148, 163, 184, 0.35)',
+                              background: checked ? 'rgba(201, 168, 76, 0.18)' : 'transparent',
+                              color: checked ? 'var(--text-primary)' : 'var(--text-muted, #94a3b8)',
+                              userSelect: 'none',
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleTabConfigOption(group.tabKey, opt.key)}
+                              style={{ accentColor: '#C9A84C', cursor: 'pointer', width: '13px', height: '13px' }}
+                            />
+                            <span>{opt.label}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   // ── Detect Admin Session ──────────────────────────────────────────────────
   useEffect(() => {
@@ -624,6 +868,7 @@ const PropertyValues = () => {
     addPhotoToGroup,
     removePhotoFromGroup,
     updatePhotoInGroup,
+    tabConfig,
   };
 
   return (
@@ -790,22 +1035,29 @@ const PropertyValues = () => {
                 {/* TAB 1: INSTITUTION DETAILS */}
                 {activeTab === "Institution Details" && (
                   <>
-                    <h1 className={styles.pageTitle}>Institution Details</h1>
-                    <div className={styles.card}>
-                      <div className={styles.formGrid}>
-                        <InputGroup label="Financial Institution" placeholder="Financial Institution" section="institutionDetails" field="bank_name" />
-                        <InputGroup label="Branch Name" placeholder="Branch Name" section="institutionDetails" field="branch_name" />
-                        <InputGroup label="Valuer / Engineer / Institution Name" placeholder="Valuer/engineer/institution name" section="institutionDetails" field="vendor_engineer_institution_name" />
-                        <InputGroup label="Contact Number" placeholder="Number" section="institutionDetails" field="vendor_contact_number" />
-                        <InputGroup label="Site Engineer Name" placeholder="Site engineer name" section="institutionDetails" field="site_engineer_name" />
-                        <InputGroup label="Contact Number" placeholder="Number" section="institutionDetails" field="site_engineer_contact_number" />
-                      </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px' }}>
+                      <h1 className={styles.pageTitle}>Institution Details</h1>
+                      {renderMasterConfigBar()}
                     </div>
+                    {tabConfig.tab1.institution && (
+                      <div className={styles.card}>
+                        <div className={styles.formGrid}>
+                          <InputGroup label="Financial Institution" placeholder="Financial Institution" section="institutionDetails" field="bank_name" />
+                          <InputGroup label="Branch Name" placeholder="Branch Name" section="institutionDetails" field="branch_name" />
+                          <InputGroup label="Valuer / Engineer / Institution Name" placeholder="Valuer/engineer/institution name" section="institutionDetails" field="vendor_engineer_institution_name" />
+                          <InputGroup label="Contact Number" placeholder="Number" section="institutionDetails" field="vendor_contact_number" />
+                          <InputGroup label="Site Engineer Name" placeholder="Site engineer name" section="institutionDetails" field="site_engineer_name" />
+                          <InputGroup label="Contact Number" placeholder="Number" section="institutionDetails" field="site_engineer_contact_number" />
+                        </div>
+                      </div>
+                    )}
 
-                    <h2 className={styles.sectionHeading}>Basic Details</h2>
-                    <p className={styles.subHeading}>Loan Application Details</p>
+                    {tabConfig.tab1.basic && (
+                      <>
+                        <h2 className={styles.sectionHeading}>Basic Details</h2>
+                        <p className={styles.subHeading}>Loan Application Details</p>
 
-                    <div className={styles.card}>
+                        <div className={styles.card}>
                       <div className={styles.formGrid}>
                         <InputGroup label="Loan Application ID" placeholder="Loan Application ID" section="institutionDetails" field="loan_application_id" />
                         <InputGroup label="Product / Loan Type" placeholder="Product / Loan Type" section="institutionDetails" field="product_loan_type" />
@@ -855,6 +1107,8 @@ const PropertyValues = () => {
                         <InputGroup label="Date Of Report" placeholder="Date Of Report" isDate section="institutionDetails" field="date_of_report" />
                       </div>
                     </div>
+                      </>
+                    )}
 
                     <h2 className={styles.sectionHeading}>Verified Documents:</h2>
                     {(formData.verifiedDocuments && formData.verifiedDocuments.length > 0
@@ -1019,16 +1273,30 @@ const PropertyValues = () => {
                   <>
                     <h1 className={styles.pageTitle}>Property Identification Details</h1>
                     <div className={styles.formBody}>
-                      <div className={styles.card}>
-                        <div className={styles.formGrid}>
-                          <InputGroup label="Address (As per Documents)" placeholder="Address (As per Documents)" section="propertyIdentification" field="address_as_per_documents" fullWidth />
-                          <div></div>
-                          <InputGroup label="Address As Per Actual Site" placeholder="Address As Per Actual Site" section="propertyIdentification" field="address_as_per_actual_site" fullWidth />
-                          <div></div>
-                          <InputGroup label="Address As Per Plan" placeholder="Address As Per Plan" section="propertyIdentification" field="address_as_per_plan" fullWidth />
-                          <div></div>
+                      {(tabConfig.tab2.docs || tabConfig.tab2.actual || tabConfig.tab2.plan) && (
+                        <div className={styles.card}>
+                          <div className={styles.formGrid}>
+                            {tabConfig.tab2.docs && (
+                              <>
+                                <InputGroup label="Address (As per Documents)" placeholder="Address (As per Documents)" section="propertyIdentification" field="address_as_per_documents" fullWidth />
+                                <div></div>
+                              </>
+                            )}
+                            {tabConfig.tab2.actual && (
+                              <>
+                                <InputGroup label="Address As Per Actual Site" placeholder="Address As Per Actual Site" section="propertyIdentification" field="address_as_per_actual_site" fullWidth />
+                                <div></div>
+                              </>
+                            )}
+                            {tabConfig.tab2.plan && (
+                              <>
+                                <InputGroup label="Address As Per Plan" placeholder="Address As Per Plan" section="propertyIdentification" field="address_as_per_plan" fullWidth />
+                                <div></div>
+                              </>
+                            )}
+                          </div>
                         </div>
-                      </div>
+                      )}
                       <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '-8px', marginBottom: '12px', paddingRight: '4px' }}>
                         <button
                           type="button"
@@ -1421,11 +1689,15 @@ const PropertyValues = () => {
                       <AmenitiesTable />
                     </div>
 
-                    <h1 className={styles.pageTitle} style={{ marginBottom: '5px', marginTop: '40px' }}>Property Guideline Value Assessment:</h1>
-                    <p className={styles.subHeading} style={{ marginBottom: '20px' }}>Land Extent Valuation:</p>
-                    <div className={styles.card} style={{ padding: '20px' }}>
-                      <LandExtentTable isGuideline={true} />
-                    </div>
+                    {tabConfig.tab6.guideline && (
+                      <>
+                        <h1 className={styles.pageTitle} style={{ marginBottom: '5px', marginTop: '40px' }}>Property Guideline Value Assessment:</h1>
+                        <p className={styles.subHeading} style={{ marginBottom: '20px' }}>Land Extent Valuation:</p>
+                        <div className={styles.card} style={{ padding: '20px' }}>
+                          <LandExtentTable isGuideline={true} />
+                        </div>
+                      </>
+                    )}
                     <div className={styles.footerActions}>
                       <button className={styles.nextBtn} onClick={handleNext}>Save <ChevronRight size={18} /></button>
                     </div>
@@ -1546,43 +1818,55 @@ const PropertyValues = () => {
                 {activeTab === "Characteristics" && (
                   <>
                     <h1 className={styles.pageTitle}>Characteristics of Property Specifications</h1>
-                    <div className={styles.card}>
-                      <h2 className={styles.sectionHeading} style={{ fontSize: '1.2rem', marginBottom: '15px' }}>Property Characteristics</h2>
-                      <div className={styles.formGrid}>
-                        <InputGroup label="Joint Wall – Direction" placeholder="Enter" section="propertyCharacteristics" field="joint_wall_direction" />
-                        <InputGroup label="Joint Slab – Direction" placeholder="Enter" section="propertyCharacteristics" field="joint_slab_direction" />
-                        <InputGroup label="FSI" placeholder="Enter" section="propertyCharacteristics" field="fsi" />
-                        <InputGroup label="Nearest Railway Station (Km)" placeholder="Enter" section="propertyCharacteristics" field="nearest_railway_station_km" />
-                        <InputGroup label="Nearest Bus Station (Km)" placeholder="Enter" section="propertyCharacteristics" field="nearest_bus_station_km" />
-                        <InputGroup label="Nearest Connecting Road (Km)" placeholder="Enter" section="propertyCharacteristics" field="nearest_connecting_road_km" />
-                        <InputGroup label="Distance From City Centre" placeholder="Enter (Km)" section="propertyCharacteristics" field="distance_from_city_centre_km" />
-                        <InputGroup label="Distance From Branch" placeholder="Enter (Km)" section="propertyCharacteristics" field="distance_from_branch_km" />
-                        <SelectField label="Valuation Methodology" section="propertyCharacteristics" field="valuation_methodology" options={[{ value: '', label: 'Select' }, { value: 'market', label: 'Market Comparison' }, { value: 'income', label: 'Income Approach' }, { value: 'cost', label: 'Cost Approach' }]} />
-                        <SelectField label="Risk Of Demolition" section="propertyCharacteristics" field="risk_of_demolition" options={[{ value: '', label: 'Select' }, { value: 'low', label: 'Low' }, { value: 'medium', label: 'Medium' }, { value: 'high', label: 'High' }]} />
-                        <RadioYesNo label="Negative Area As Per Local" section="propertyCharacteristics" field="negative_area_as_per_local" />
-                        <SelectField label="Development Of Vicinity/Surroundings" section="propertyCharacteristics" field="development_of_vicinity" options={[{ value: '', label: 'Select' }, { value: 'developing', label: 'Developing' }, { value: 'developed', label: 'Fully Developed' }, { value: 'underdeveloped', label: 'Underdeveloped' }]} />
-                        <InputGroup label="Habitation Around The Property (%)" placeholder="Enter %" section="propertyCharacteristics" field="habitation_around_property_percent" />
-                        <SelectField label="Availability of Local Transport" section="propertyCharacteristics" field="availability_of_local_transport" options={[{ value: '', label: 'Select' }, { value: 'good', label: 'Good' }, { value: 'average', label: 'Average' }, { value: 'poor', label: 'Poor' }]} />
-                        <SelectField label="Level of Land with Topographical Conditions" section="propertyCharacteristics" field="level_of_land" options={[{ value: '', label: 'Select' }, { value: 'flat', label: 'Flat' }, { value: 'sloped', label: 'Sloped' }, { value: 'hilly', label: 'Hilly' }, { value: 'undulating', label: 'Undulating' }]} />
-                        <InputGroup label="Setback Deviation (%)" placeholder="Enter %" section="propertyCharacteristics" field="setback_deviation_percent" />
-                        <InputGroup label="Vertical Deviation" placeholder="Enter" section="propertyCharacteristics" field="vertical_deviation" />
-                        <RadioYesNo label="Structure Confirming to Safety (Load Resistance)" section="propertyCharacteristics" field="structure_confirming_to_safety" />
-                      </div>
+                    {(tabConfig.tab9.characteristics || tabConfig.tab9.ndma || tabConfig.tab9.remarks) && (
+                      <div className={styles.card}>
+                        {tabConfig.tab9.characteristics && (
+                          <>
+                            <h2 className={styles.sectionHeading} style={{ fontSize: '1.2rem', marginBottom: '15px' }}>Property Characteristics</h2>
+                            <div className={styles.formGrid}>
+                              <InputGroup label="Joint Wall – Direction" placeholder="Enter" section="propertyCharacteristics" field="joint_wall_direction" />
+                              <InputGroup label="Joint Slab – Direction" placeholder="Enter" section="propertyCharacteristics" field="joint_slab_direction" />
+                              <InputGroup label="FSI" placeholder="Enter" section="propertyCharacteristics" field="fsi" />
+                              <InputGroup label="Nearest Railway Station (Km)" placeholder="Enter" section="propertyCharacteristics" field="nearest_railway_station_km" />
+                              <InputGroup label="Nearest Bus Station (Km)" placeholder="Enter" section="propertyCharacteristics" field="nearest_bus_station_km" />
+                              <InputGroup label="Nearest Connecting Road (Km)" placeholder="Enter" section="propertyCharacteristics" field="nearest_connecting_road_km" />
+                              <InputGroup label="Distance From City Centre" placeholder="Enter (Km)" section="propertyCharacteristics" field="distance_from_city_centre_km" />
+                              <InputGroup label="Distance From Branch" placeholder="Enter (Km)" section="propertyCharacteristics" field="distance_from_branch_km" />
+                              <SelectField label="Valuation Methodology" section="propertyCharacteristics" field="valuation_methodology" options={[{ value: '', label: 'Select' }, { value: 'market', label: 'Market Comparison' }, { value: 'income', label: 'Income Approach' }, { value: 'cost', label: 'Cost Approach' }]} />
+                              <SelectField label="Risk Of Demolition" section="propertyCharacteristics" field="risk_of_demolition" options={[{ value: '', label: 'Select' }, { value: 'low', label: 'Low' }, { value: 'medium', label: 'Medium' }, { value: 'high', label: 'High' }]} />
+                              <RadioYesNo label="Negative Area As Per Local" section="propertyCharacteristics" field="negative_area_as_per_local" />
+                              <SelectField label="Development Of Vicinity/Surroundings" section="propertyCharacteristics" field="development_of_vicinity" options={[{ value: '', label: 'Select' }, { value: 'developing', label: 'Developing' }, { value: 'developed', label: 'Fully Developed' }, { value: 'underdeveloped', label: 'Underdeveloped' }]} />
+                              <InputGroup label="Habitation Around The Property (%)" placeholder="Enter %" section="propertyCharacteristics" field="habitation_around_property_percent" />
+                              <SelectField label="Availability of Local Transport" section="propertyCharacteristics" field="availability_of_local_transport" options={[{ value: '', label: 'Select' }, { value: 'good', label: 'Good' }, { value: 'average', label: 'Average' }, { value: 'poor', label: 'Poor' }]} />
+                              <SelectField label="Level of Land with Topographical Conditions" section="propertyCharacteristics" field="level_of_land" options={[{ value: '', label: 'Select' }, { value: 'flat', label: 'Flat' }, { value: 'sloped', label: 'Sloped' }, { value: 'hilly', label: 'Hilly' }, { value: 'undulating', label: 'Undulating' }]} />
+                              <InputGroup label="Setback Deviation (%)" placeholder="Enter %" section="propertyCharacteristics" field="setback_deviation_percent" />
+                              <InputGroup label="Vertical Deviation" placeholder="Enter" section="propertyCharacteristics" field="vertical_deviation" />
+                              <RadioYesNo label="Structure Confirming to Safety (Load Resistance)" section="propertyCharacteristics" field="structure_confirming_to_safety" />
+                            </div>
+                          </>
+                        )}
 
-                      <h2 className={styles.sectionHeading} style={{ fontSize: '1.2rem', marginTop: '25px', marginBottom: '15px' }}>NDMA Parameters</h2>
-                      <div className={styles.formGrid}>
-                        <InputGroup label="Nature of Building / Wing" placeholder="Enter" section="ndmaParameters" field="nature_of_building" />
-                        <SelectField label="Shape of Building" section="ndmaParameters" field="shape_of_building" options={[{ value: '', label: 'Select' }, { value: 'regular', label: 'Regular' }, { value: 'irregular', label: 'Irregular' }, { value: 'l-shape', label: 'L-Shape' }, { value: 't-shape', label: 'T-Shape' }]} />
-                        <InputGroup label="Concrete Grade" placeholder="e.g. M-20" section="ndmaParameters" field="concrete_grade" />
-                        <SelectField label="Roof Type" section="ndmaParameters" field="roof_type" options={[{ value: '', label: 'Select' }, { value: 'mtr', label: 'MTR' }, { value: 'flat', label: 'Flat RCC' }, { value: 'sloped', label: 'Sloped' }, { value: 'sheet', label: 'Sheet' }]} />
-                        <SelectField label="Soil Strata" section="ndmaParameters" field="soil_strata" options={[{ value: '', label: 'Select' }, { value: 'hard', label: 'Hard' }, { value: 'medium', label: 'Medium' }, { value: 'soft', label: 'Soft' }]} />
-                        <SelectField label="Seismic Zone" section="ndmaParameters" field="seismic_zone" options={[{ value: '', label: 'Select' }, { value: 'zone2', label: 'Zone II' }, { value: 'zone3', label: 'Zone III' }, { value: 'zone4', label: 'Zone IV' }, { value: 'zone5', label: 'Zone V' }]} />
-                      </div>
+                        {tabConfig.tab9.ndma && (
+                          <>
+                            <h2 className={styles.sectionHeading} style={{ fontSize: '1.2rem', marginTop: tabConfig.tab9.characteristics ? '25px' : 0, marginBottom: '15px' }}>NDMA Parameters</h2>
+                            <div className={styles.formGrid}>
+                              <InputGroup label="Nature of Building / Wing" placeholder="Enter" section="ndmaParameters" field="nature_of_building" />
+                              <SelectField label="Shape of Building" section="ndmaParameters" field="shape_of_building" options={[{ value: '', label: 'Select' }, { value: 'regular', label: 'Regular' }, { value: 'irregular', label: 'Irregular' }, { value: 'l-shape', label: 'L-Shape' }, { value: 't-shape', label: 'T-Shape' }]} />
+                              <InputGroup label="Concrete Grade" placeholder="e.g. M-20" section="ndmaParameters" field="concrete_grade" />
+                              <SelectField label="Roof Type" section="ndmaParameters" field="roof_type" options={[{ value: '', label: 'Select' }, { value: 'mtr', label: 'MTR' }, { value: 'flat', label: 'Flat RCC' }, { value: 'sloped', label: 'Sloped' }, { value: 'sheet', label: 'Sheet' }]} />
+                              <SelectField label="Soil Strata" section="ndmaParameters" field="soil_strata" options={[{ value: '', label: 'Select' }, { value: 'hard', label: 'Hard' }, { value: 'medium', label: 'Medium' }, { value: 'soft', label: 'Soft' }]} />
+                              <SelectField label="Seismic Zone" section="ndmaParameters" field="seismic_zone" options={[{ value: '', label: 'Select' }, { value: 'zone2', label: 'Zone II' }, { value: 'zone3', label: 'Zone III' }, { value: 'zone4', label: 'Zone IV' }, { value: 'zone5', label: 'Zone V' }]} />
+                            </div>
+                          </>
+                        )}
 
-                      <div style={{ marginTop: '20px' }}>
-                        <TextAreaField label="Others Remarks" section="propertyCharacteristics" field="others_remarks" placeholder="Enter any other remarks" rows={3} />
+                        {tabConfig.tab9.remarks && (
+                          <div style={{ marginTop: (tabConfig.tab9.characteristics || tabConfig.tab9.ndma) ? '20px' : 0 }}>
+                            <TextAreaField label="Others Remarks" section="propertyCharacteristics" field="others_remarks" placeholder="Enter any other remarks" rows={3} />
+                          </div>
+                        )}
                       </div>
-                    </div>
+                    )}
 
                     <div className={styles.footerActions}>
                       <button className={styles.nextBtn} onClick={handleNext}>Save <ChevronRight size={18} /></button>
@@ -2419,7 +2703,10 @@ const MeasurementMatchingCard = ({
   noteLabel = "Note : Apartment case (just reflection)",
   showBuildingSpecs = false,
 }) => {
-  const { formData, setFormData } = useFormContext();
+  const { formData, setFormData, tabConfig } = useFormContext();
+  const showTab5Actual = tabConfig?.tab5?.actual !== false;
+  const showTab5Docs = tabConfig?.tab5?.docs !== false;
+  const showTab5Plan = tabConfig?.tab5?.plan !== false;
   const rawSection = formData.technicalDetails?.[sectionKey];
 
   const cards = React.useMemo(() => {
@@ -2846,89 +3133,95 @@ const MeasurementMatchingCard = ({
                       gap: '16px',
                     }}
                   >
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                      <label style={{ fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary, #94a3b8)' }}>
-                        As per Actual *
-                      </label>
-                      <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                        <input
-                          type="text"
-                          placeholder="Enter"
-                          className={styles.inputField}
-                          style={{ width: '100%', paddingRight: '36px' }}
-                          value={dirData.actual ?? ''}
-                          onChange={(e) => updateMeasurement(cardIdx, key, 'actual', e.target.value)}
-                        />
-                        <span
-                          style={{
-                            position: 'absolute',
-                            right: '12px',
-                            fontSize: '0.85rem',
-                            color: 'var(--text-muted, #64748b)',
-                            pointerEvents: 'none',
-                            fontWeight: 500,
-                          }}
-                        >
-                          ft
-                        </span>
+                    {showTab5Actual && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                        <label style={{ fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary, #94a3b8)' }}>
+                          As per Actual *
+                        </label>
+                        <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                          <input
+                            type="text"
+                            placeholder="Enter"
+                            className={styles.inputField}
+                            style={{ width: '100%', paddingRight: '36px' }}
+                            value={dirData.actual ?? ''}
+                            onChange={(e) => updateMeasurement(cardIdx, key, 'actual', e.target.value)}
+                          />
+                          <span
+                            style={{
+                              position: 'absolute',
+                              right: '12px',
+                              fontSize: '0.85rem',
+                              color: 'var(--text-muted, #64748b)',
+                              pointerEvents: 'none',
+                              fontWeight: 500,
+                            }}
+                          >
+                            ft
+                          </span>
+                        </div>
                       </div>
-                    </div>
+                    )}
 
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                      <label style={{ fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary, #94a3b8)' }}>
-                        As per Document Provided
-                      </label>
-                      <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                        <input
-                          type="text"
-                          placeholder="Enter"
-                          className={styles.inputField}
-                          style={{ width: '100%', paddingRight: '36px' }}
-                          value={dirData.document ?? ''}
-                          onChange={(e) => updateMeasurement(cardIdx, key, 'document', e.target.value)}
-                        />
-                        <span
-                          style={{
-                            position: 'absolute',
-                            right: '12px',
-                            fontSize: '0.85rem',
-                            color: 'var(--text-muted, #64748b)',
-                            pointerEvents: 'none',
-                            fontWeight: 500,
-                          }}
-                        >
-                          ft
-                        </span>
+                    {showTab5Docs && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                        <label style={{ fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary, #94a3b8)' }}>
+                          As per Document Provided
+                        </label>
+                        <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                          <input
+                            type="text"
+                            placeholder="Enter"
+                            className={styles.inputField}
+                            style={{ width: '100%', paddingRight: '36px' }}
+                            value={dirData.document ?? ''}
+                            onChange={(e) => updateMeasurement(cardIdx, key, 'document', e.target.value)}
+                          />
+                          <span
+                            style={{
+                              position: 'absolute',
+                              right: '12px',
+                              fontSize: '0.85rem',
+                              color: 'var(--text-muted, #64748b)',
+                              pointerEvents: 'none',
+                              fontWeight: 500,
+                            }}
+                          >
+                            ft
+                          </span>
+                        </div>
                       </div>
-                    </div>
+                    )}
 
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                      <label style={{ fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary, #94a3b8)' }}>
-                        As per Plan
-                      </label>
-                      <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                        <input
-                          type="text"
-                          placeholder="Enter"
-                          className={styles.inputField}
-                          style={{ width: '100%', paddingRight: '36px' }}
-                          value={dirData.plan ?? ''}
-                          onChange={(e) => updateMeasurement(cardIdx, key, 'plan', e.target.value)}
-                        />
-                        <span
-                          style={{
-                            position: 'absolute',
-                            right: '12px',
-                            fontSize: '0.85rem',
-                            color: 'var(--text-muted, #64748b)',
-                            pointerEvents: 'none',
-                            fontWeight: 500,
-                          }}
-                        >
-                          ft
-                        </span>
+                    {showTab5Plan && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                        <label style={{ fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary, #94a3b8)' }}>
+                          As per Plan
+                        </label>
+                        <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                          <input
+                            type="text"
+                            placeholder="Enter"
+                            className={styles.inputField}
+                            style={{ width: '100%', paddingRight: '36px' }}
+                            value={dirData.plan ?? ''}
+                            onChange={(e) => updateMeasurement(cardIdx, key, 'plan', e.target.value)}
+                          />
+                          <span
+                            style={{
+                              position: 'absolute',
+                              right: '12px',
+                              fontSize: '0.85rem',
+                              color: 'var(--text-muted, #64748b)',
+                              pointerEvents: 'none',
+                              fontWeight: 500,
+                            }}
+                          >
+                            ft
+                          </span>
+                        </div>
                       </div>
-                    </div>
+                    )}
 
                   </div>
                 </div>
@@ -2953,10 +3246,10 @@ const MeasurementMatchingCard = ({
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
                 {[
-                  { label: 'As per Actual',    fk: isBuilding ? 'building_area_actual' : 'land_extent_actual' },
-                  { label: 'As per Documents', fk: isBuilding ? 'building_area_documents' : 'land_extent_documents' },
-                  { label: 'As per Plan',      fk: isBuilding ? 'building_area_plan' : 'land_extent_plan' },
-                ].map(({ label, fk }) => (
+                  { label: 'As per Actual',    fk: isBuilding ? 'building_area_actual' : 'land_extent_actual', visible: showTab5Actual },
+                  { label: 'As per Documents', fk: isBuilding ? 'building_area_documents' : 'land_extent_documents', visible: showTab5Docs },
+                  { label: 'As per Plan',      fk: isBuilding ? 'building_area_plan' : 'land_extent_plan', visible: showTab5Plan },
+                ].filter((item) => item.visible).map(({ label, fk }) => (
                   <div key={fk} style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                     <label style={{ fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary, #64748b)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                       {label}
@@ -3219,10 +3512,10 @@ const MeasurementMatchingCard = ({
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
           {[
-            { label: 'As per Actual',    srcKey: isBuilding ? 'building_area_actual'    : 'land_extent_actual' },
-            { label: 'As per Documents', srcKey: isBuilding ? 'building_area_documents' : 'land_extent_documents' },
-            { label: 'As per Plan',      srcKey: isBuilding ? 'building_area_plan'      : 'land_extent_plan' },
-          ].map(({ label, srcKey }) => {
+            { label: 'As per Actual',    srcKey: isBuilding ? 'building_area_actual'    : 'land_extent_actual', visible: showTab5Actual },
+            { label: 'As per Documents', srcKey: isBuilding ? 'building_area_documents' : 'land_extent_documents', visible: showTab5Docs },
+            { label: 'As per Plan',      srcKey: isBuilding ? 'building_area_plan'      : 'land_extent_plan', visible: showTab5Plan },
+          ].filter((item) => item.visible).map(({ label, srcKey }) => {
             const total = cards.reduce((sum, c) => {
               const v = parseFloat(c[srcKey] || '') || 0;
               return sum + v;
@@ -3256,7 +3549,7 @@ const MeasurementMatchingCard = ({
 };
 
 const BoundaryTable = () => {
-  const { formData, updateField } = useFormContext();
+  const { formData, updateField, tabConfig } = useFormContext();
   const sched = formData.scheduleDetails || {};
   const directions = ['east', 'west', 'north', 'south'];
 
@@ -3377,7 +3670,12 @@ const BoundaryTable = () => {
           </tr>
         </thead>
         <tbody>
-          {staticRows.map((row) => {
+          {staticRows.filter((row) => {
+            if (row.prefix === 'actual') return tabConfig?.tab3?.actual !== false;
+            if (row.prefix === 'docs') return tabConfig?.tab3?.docs !== false;
+            if (row.prefix === 'plan') return tabConfig?.tab3?.plan !== false;
+            return true;
+          }).map((row) => {
             const extra = row.extraKey && Array.isArray(extraBoundaries[row.extraKey]) ? extraBoundaries[row.extraKey] : [];
             return (
               <React.Fragment key={row.label}>
@@ -3485,7 +3783,13 @@ const BoundaryTable = () => {
 };
 
 const LandExtentTable = ({ isGuideline = false, showSelectionOption = true }) => {
-  const { formData, setFormData } = useFormContext();
+  const { formData, setFormData, tabConfig } = useFormContext();
+  const isBasisVisible = (basis) => {
+    if (basis === 'as_per_actual') return tabConfig?.tab6?.actual !== false;
+    if (basis === 'as_per_documents') return tabConfig?.tab6?.docs !== false;
+    if (basis === 'as_per_plan') return tabConfig?.tab6?.plan !== false;
+    return true;
+  };
 
   const stateKey = isGuideline ? 'guidelineLandExtentValuations' : 'landExtentValuations';
   const basisKeyField = isGuideline ? 'guideline_land_valuation_basis' : 'land_valuation_basis';
@@ -4073,6 +4377,7 @@ const LandExtentTable = ({ isGuideline = false, showSelectionOption = true }) =>
           </thead>
           <tbody>
             {activeRows.map((row, idx) => {
+              if (!isBasisVisible(row.basis_of_valuation)) return null;
               const isFinal = row.basis_of_valuation === 'final_selected';
               const isSelected = !isFinal && currentBasis === row.basis_of_valuation;
 
@@ -4277,7 +4582,7 @@ const LandExtentTable = ({ isGuideline = false, showSelectionOption = true }) =>
               { id: 'as_per_documents', label: 'As Per Documents' },
               { id: 'as_per_actual', label: 'As Per Actual' },
               { id: 'as_per_plan', label: 'As Per Plan' },
-            ].map((opt) => {
+            ].filter((opt) => isBasisVisible(opt.id)).map((opt) => {
               const active = currentBasis === opt.id;
               return (
                 <label
