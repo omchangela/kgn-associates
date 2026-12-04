@@ -5,11 +5,13 @@ import {
   getAssignments,
   createAssignment,
   updateAssignmentStatus,
+  updateAssignment,
   deleteAssignment,
 } from '@/lib/mysql';
 import memoryStore from '@/lib/memoryStore';
 import { getAuthUser } from '@/lib/auth';
 import { generateKgnCaseId } from '@/lib/kgnId';
+import { verifyAdminPassword } from '@/lib/adminAuth';
 
 export async function GET(req) {
   const authUser = getAuthUser(req);
@@ -141,10 +143,19 @@ export async function POST(req) {
 export async function PATCH(req) {
   try {
     const body = await req.json();
-    const { id, status, action_note, accepted_at, hold_started_at, hold_until } = body;
-    if (!id || !status) {
-      return NextResponse.json({ error: 'id and status are required' }, { status: 400 });
+    const { id, status, action, action_note, accepted_at, hold_started_at, hold_until } = body;
+    if (!id) {
+      return NextResponse.json({ error: 'id is required' }, { status: 400 });
     }
+
+    if (action === 'edit' || !status) {
+      try {
+        await updateAssignment(id, body);
+      } catch (_) { }
+      memoryStore.updateAssignment(id, body);
+      return NextResponse.json({ success: true });
+    }
+
     const extra = {
       ...(action_note !== undefined ? { action_note } : {}),
       ...(accepted_at !== undefined ? { accepted_at } : {}),
@@ -167,6 +178,20 @@ export async function DELETE(req) {
     const id = searchParams.get('id');
     if (!id) {
       return NextResponse.json({ error: 'id is required' }, { status: 400 });
+    }
+    let adminPassword = req.headers.get('x-admin-password') || '';
+    if (!adminPassword) {
+      try {
+        const body = await req.json();
+        adminPassword = body?.admin_password || '';
+      } catch {}
+    }
+    const isValid = await verifyAdminPassword(adminPassword);
+    if (!isValid) {
+      return NextResponse.json(
+        { error: 'Invalid admin password. Admin approval is required to remove a case.' },
+        { status: 403 }
+      );
     }
     try {
       await deleteAssignment(id);

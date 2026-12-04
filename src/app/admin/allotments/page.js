@@ -24,8 +24,11 @@ import {
   Building2,
   Phone,
   MapPin,
+  Pencil,
+  X,
 } from 'lucide-react';
 import { ArchitecturalGridSvg } from '@/components/common/SvgDecorations';
+import AdminPasswordModal from '@/components/admin/AdminPasswordModal';
 
 export default function AdminAllotmentsPage() {
   const router = useRouter();
@@ -48,6 +51,11 @@ export default function AdminAllotmentsPage() {
     notes: '',
   });
   const [attachments, setAttachments] = useState([]);
+  const [editingId, setEditingId] = useState(null);
+  const [existingAttachments, setExistingAttachments] = useState([]);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteError, setDeleteError] = useState('');
+  const [deleting, setDeleting] = useState(false);
 
   const autoKgnCaseId = form.kgn_case_id || generateKgnCaseId((assignments?.length || 0) + 1);
 
@@ -111,7 +119,23 @@ export default function AdminAllotmentsPage() {
       : '';
   };
 
-  const buildAutoCasePdf = (empName) => {
+  const getEmployeePhone = (empId) => {
+    const empObj = employees.find((u) => (u.id || u._id) === empId);
+    return empObj?.phone_number || '';
+  };
+
+  const buildAutoCasePdf = (empName, overrideData = null) => {
+    const d = overrideData || {
+      kgn_case_id: autoKgnCaseId,
+      case_id: form.case_id,
+      applicant_name: form.applicant_name,
+      contact_number: form.contact_number,
+      bank_name: form.bank_name,
+      branch_name: form.branch_name,
+      property_address: form.property_address,
+      notes: form.notes,
+      employee_phone: getEmployeePhone(form.employee_id),
+    };
     const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     // Blue & White header (matching KGN PDF theme)
     doc.setFillColor(21, 101, 192);
@@ -131,15 +155,15 @@ export default function AdminAllotmentsPage() {
       tableWidth: 182,
       head: [['CASE ALLOTMENT DETAILS', 'INFORMATION']],
       body: [
-        ['KGN Case ID (Ref)', autoKgnCaseId],
-        ['Bank Case ID / Loan App ID', form.case_id || 'N/A'],
-        ['Assigned Employee / Valuer', empName || 'N/A'],
-        ['Applicant Name', form.applicant_name || 'N/A'],
-        ['Contact Number', form.contact_number || 'N/A'],
-        ['Bank / Institution Name', form.bank_name || 'N/A'],
-        ['Branch Name', form.branch_name || 'N/A'],
-        ['Property Address', form.property_address || 'N/A'],
-        ['Admin Instructions / Notes', form.notes || 'Please inspect the property and submit the valuation report.'],
+        ['KGN Case ID (Ref)', d.kgn_case_id || autoKgnCaseId],
+        ['Bank Case ID / Loan App ID', d.case_id || 'N/A'],
+        ['Assigned Employee / Valuer', empName ? (d.employee_phone ? `${empName} (${d.employee_phone})` : empName) : 'N/A'],
+        ['Applicant Name', d.applicant_name || 'N/A'],
+        ['Contact Number', d.contact_number || 'N/A'],
+        ['Bank / Institution Name', d.bank_name || 'N/A'],
+        ['Branch Name', d.branch_name || 'N/A'],
+        ['Property Address', d.property_address || 'N/A'],
+        ['Admin Instructions / Notes', d.notes || 'Please inspect the property and submit the valuation report.'],
       ],
       theme: 'grid',
       headStyles: { fillColor: [21, 101, 192], textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 9 },
@@ -148,8 +172,58 @@ export default function AdminAllotmentsPage() {
     });
 
     const blob = doc.output('blob');
-    const safeCase = (form.case_id || form.applicant_name || 'case').replace(/[^a-zA-Z0-9_-]/g, '_');
+    const safeCase = (d.case_id || d.applicant_name || 'case').replace(/[^a-zA-Z0-9_-]/g, '_');
     return new File([blob], `${safeCase}_allotment.pdf`, { type: 'application/pdf' });
+  };
+
+  const handleOpenRowAutoPdf = (a) => {
+    const empPhone = a.employee_phone || getEmployeePhone(a.employee_id);
+    const file = buildAutoCasePdf(a.employee_name || a.employee_id, {
+      ...a,
+      employee_phone: empPhone,
+    });
+    const url = URL.createObjectURL(file);
+    window.open(url, '_blank');
+  };
+
+  const handleStartEdit = (a) => {
+    setEditingId(a.id);
+    setForm({
+      employee_id: a.employee_id || '',
+      kgn_case_id: a.kgn_case_id || '',
+      case_id: a.case_id || '',
+      applicant_name: a.applicant_name || '',
+      contact_number: a.contact_number || '',
+      bank_name: a.bank_name || '',
+      branch_name: a.branch_name || '',
+      property_address: a.property_address || '',
+      notes: a.notes || '',
+    });
+    const savedList = Array.isArray(a.attachments) && a.attachments.length > 0
+      ? a.attachments
+      : (a.pdf_url ? [{ title: a.pdf_name || 'Document.pdf', file_name: a.pdf_name || 'Document.pdf', file_url: a.pdf_url }] : []);
+    setExistingAttachments(savedList.map((att, idx) => ({ ...att, _editKey: `${a.id}_${idx}` })));
+    setAttachments([]);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleCancelEdit = () => {
+    setEditingId(null);
+    setExistingAttachments([]);
+    setAttachments([]);
+    setForm({
+      employee_id: '',
+      kgn_case_id: '',
+      case_id: '',
+      applicant_name: '',
+      contact_number: '',
+      bank_name: '',
+      branch_name: '',
+      property_address: '',
+      notes: '',
+    });
   };
 
   const handleOpenValuationForm = () => {
@@ -191,15 +265,22 @@ export default function AdminAllotmentsPage() {
 
     setSubmitting(true);
     try {
-      const filesToUpload = attachments.length > 0
-        ? attachments.map((item) => ({
-            file: item.file,
-            title: item.title || item.file.name,
-          }))
-        : [{
-            file: buildAutoCasePdf(empName),
-            title: `Case Allotment (${autoKgnCaseId})`,
-          }];
+      const hasAutoAlready =
+        attachments.some((item) => item.id?.startsWith('att_auto_')) ||
+        existingAttachments.some((item) => /case allotment/i.test(item.title || ''));
+
+      const filesToUpload = [
+        ...attachments.map((item) => ({
+          file: item.file,
+          title: item.title || item.file.name,
+        })),
+        ...(!editingId && !hasAutoAlready
+          ? [{
+              file: buildAutoCasePdf(empName),
+              title: `Case Allotment (${autoKgnCaseId})`,
+            }]
+          : []),
+      ];
 
       const parseJsonSafe = async (res, fallbackMsg) => {
         const raw = await res.text();
@@ -231,6 +312,38 @@ export default function AdminAllotmentsPage() {
           file_url: upData.url || upData.dataUrl,
           mime_type: item.file.type || 'application/pdf',
         });
+      }
+
+      if (editingId) {
+        const cleanedExisting = existingAttachments.map(({ _editKey, ...rest }) => rest);
+        const mergedAttachments = [...cleanedExisting, ...uploadedAttachments];
+        const res = await fetch('/api/assignments', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: editingId,
+            action: 'edit',
+            employee_id: form.employee_id,
+            employee_name: empName,
+            kgn_case_id: autoKgnCaseId,
+            case_id: form.case_id,
+            applicant_name: form.applicant_name,
+            contact_number: form.contact_number,
+            bank_name: form.bank_name,
+            branch_name: form.branch_name,
+            property_address: form.property_address,
+            notes: form.notes,
+            attachments: mergedAttachments,
+            pdf_name: mergedAttachments[0]?.file_name || '',
+            pdf_url: mergedAttachments[0]?.file_url || '',
+          }),
+        });
+        const data = await parseJsonSafe(res, 'Failed to update case');
+        if (!res.ok) throw new Error(data.error || 'Failed to update case');
+        showNotification(`Case ${autoKgnCaseId} updated successfully!`, 'success');
+        handleCancelEdit();
+        fetchData();
+        return;
       }
 
       const res = await fetch('/api/assignments', {
@@ -276,17 +389,35 @@ export default function AdminAllotmentsPage() {
     }
   };
 
-  const handleDelete = async (id) => {
-    if (!window.confirm('Remove this allotted case?')) return;
+  const handleDelete = (a) => {
+    setDeleteError('');
+    setDeleteTarget({
+      id: a.id,
+      label: a.kgn_case_id || a.case_id || a.applicant_name || a.id,
+    });
+  };
+
+  const confirmDeleteWithPassword = async (password) => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setDeleteError('');
     try {
-      const res = await fetch(`/api/assignments?id=${encodeURIComponent(id)}`, {
+      const res = await fetch(`/api/assignments?id=${encodeURIComponent(deleteTarget.id)}`, {
         method: 'DELETE',
+        headers: { 'x-admin-password': password },
       });
-      if (!res.ok) throw new Error('Delete failed');
-      setAssignments((prev) => prev.filter((a) => a.id !== id));
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setDeleteError(data.error || 'Delete failed');
+        return;
+      }
+      setAssignments((prev) => prev.filter((a) => a.id !== deleteTarget.id));
       showNotification('Allotment removed.', 'success');
+      setDeleteTarget(null);
     } catch (err) {
-      showNotification(err.message, 'error');
+      setDeleteError(err.message || 'Delete failed');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -383,10 +514,34 @@ export default function AdminAllotmentsPage() {
                 boxShadow: '0 2px 10px rgba(15, 23, 42, 0.04)',
               }}
             >
-              <h2 style={{ margin: '0 0 18px 0', fontSize: '1.1rem', fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Send size={18} style={{ color: '#b8860b' }} />
-                <span>Assign Case Details</span>
-              </h2>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '18px' }}>
+                <h2 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  {editingId ? <Pencil size={18} style={{ color: '#2563eb' }} /> : <Send size={18} style={{ color: '#b8860b' }} />}
+                  <span>{editingId ? `Edit Allotted Case (${autoKgnCaseId}) & Add PDFs` : 'Assign Case Details'}</span>
+                </h2>
+                {editingId && (
+                  <button
+                    type="button"
+                    onClick={handleCancelEdit}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      padding: '6px 12px',
+                      borderRadius: '8px',
+                      border: '1px solid #cbd5e1',
+                      background: '#f8fafc',
+                      color: '#475569',
+                      fontSize: '0.82rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <X size={14} />
+                    <span>Cancel Edit</span>
+                  </button>
+                )}
+              </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '16px' }}>
                 <div>
@@ -538,6 +693,71 @@ export default function AdminAllotmentsPage() {
                     />
                   </label>
 
+                  {editingId && existingAttachments.length > 0 && (
+                    <div style={{ marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#475569' }}>
+                        Existing Attached PDFs / Images ({existingAttachments.length}):
+                      </span>
+                      {existingAttachments.map((att, idx) => (
+                        <div
+                          key={att._editKey || idx}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '10px',
+                            padding: '8px 12px',
+                            borderRadius: '8px',
+                            background: '#eff6ff',
+                            border: '1px solid #bfdbfe',
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <span style={{ fontSize: '0.74rem', fontWeight: 700, padding: '3px 8px', borderRadius: '6px', background: '#dbeafe', color: '#1d4ed8' }}>
+                            SAVED #{idx + 1}
+                          </span>
+                          <input
+                            type="text"
+                            placeholder="Enter PDF / Image title..."
+                            value={att.title || ''}
+                            onChange={(e) =>
+                              setExistingAttachments((prev) =>
+                                prev.map((item, i) => (i === idx ? { ...item, title: e.target.value } : item))
+                              )
+                            }
+                            style={{
+                              flex: 1,
+                              minWidth: '200px',
+                              padding: '7px 10px',
+                              borderRadius: '6px',
+                              border: '1px solid #cbd5e1',
+                              fontSize: '0.85rem',
+                              background: '#ffffff',
+                              color: '#0f172a',
+                            }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExistingAttachments((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            style={{
+                              border: 'none',
+                              background: '#fee2e2',
+                              color: '#b91c1c',
+                              borderRadius: '6px',
+                              padding: '5px 9px',
+                              fontSize: '0.76rem',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
                   {attachments.length > 0 && (
                     <div style={{ marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                       {attachments.map((att, idx) => (
@@ -673,7 +893,11 @@ export default function AdminAllotmentsPage() {
                   }}
                 >
                   <Send size={16} />
-                  <span>{submitting ? 'Allotting Case...' : 'Allot Case & Send PDF'}</span>
+                  <span>
+                    {submitting
+                      ? (editingId ? 'Updating Case...' : 'Allotting Case...')
+                      : (editingId ? 'Update Case & PDFs' : 'Allot Case & Send PDF')}
+                  </span>
                 </button>
               </div>
             </form>
@@ -723,9 +947,17 @@ export default function AdminAllotmentsPage() {
                             </div>
                           </td>
                           <td>
-                            <div style={{ fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                              <Users size={14} style={{ color: '#b8860b' }} />
-                              <span>{a.employee_name || a.employee_id}</span>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                              <div style={{ fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                <Users size={14} style={{ color: '#b8860b' }} />
+                                <span>{a.employee_name || a.employee_id}</span>
+                              </div>
+                              {(a.employee_phone || getEmployeePhone(a.employee_id)) && (
+                                <span style={{ fontSize: '0.76rem', color: '#475569', display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: 600 }}>
+                                  <Phone size={11} style={{ color: '#1565c0' }} />
+                                  {a.employee_phone || getEmployeePhone(a.employee_id)}
+                                </span>
+                              )}
                             </div>
                           </td>
                           <td>
@@ -785,15 +1017,44 @@ export default function AdminAllotmentsPage() {
                             {a.created_at ? new Date(a.created_at).toLocaleDateString('en-IN') : 'Recent'}
                           </td>
                           <td style={{ textAlign: 'center' }}>
-                            <button
-                              type="button"
-                              onClick={() => handleDelete(a.id)}
-                              className={styles.rejectBtn}
-                              title="Remove allotment"
-                            >
-                              <Trash2 size={13} />
-                              <span>Remove</span>
-                            </button>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenRowAutoPdf(a)}
+                                className={styles.secondaryBtn}
+                                style={{
+                                  padding: '5px 10px',
+                                  fontSize: '0.76rem',
+                                  borderColor: '#b8860b',
+                                  color: '#92400e',
+                                  background: '#fef3c7',
+                                  fontWeight: 700,
+                                }}
+                                title="Auto-generate Case Allotment PDF"
+                              >
+                                <FileText size={12} />
+                                <span>Auto PDF</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleStartEdit(a)}
+                                className={styles.secondaryBtn}
+                                style={{ padding: '5px 10px', fontSize: '0.76rem', borderColor: '#2563eb', color: '#1d4ed8', background: '#eff6ff' }}
+                                title="Edit case details or add more PDFs"
+                              >
+                                <Pencil size={12} />
+                                <span>Edit</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDelete(a)}
+                                className={styles.rejectBtn}
+                                title="Remove allotment (requires admin password)"
+                              >
+                                <Trash2 size={13} />
+                                <span>Remove</span>
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))
@@ -806,6 +1067,17 @@ export default function AdminAllotmentsPage() {
           <Footer />
         </div>
       </div>
+
+      <AdminPasswordModal
+        isOpen={Boolean(deleteTarget)}
+        title="Admin Approval Required"
+        description={`Enter your admin password to permanently remove allotted case "${deleteTarget?.label || ''}".`}
+        confirmLabel="Verify & Remove"
+        loading={deleting}
+        error={deleteError}
+        onConfirm={confirmDeleteWithPassword}
+        onClose={() => !deleting && setDeleteTarget(null)}
+      />
     </div>
   );
 }

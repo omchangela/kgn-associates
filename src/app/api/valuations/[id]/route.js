@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getValuationById, upsertValuation, deleteValuation } from '@/lib/mysql';
 import memoryStore from '@/lib/memoryStore';
+import { verifyAdminPassword } from '@/lib/adminAuth';
 
 export async function GET(req, { params }) {
   try {
@@ -67,6 +68,20 @@ export async function PUT(req, { params }) {
 export async function DELETE(req, { params }) {
   try {
     const { id } = await params;
+    let adminPassword = req.headers.get('x-admin-password') || '';
+    if (!adminPassword) {
+      try {
+        const body = await req.json();
+        adminPassword = body?.admin_password || '';
+      } catch {}
+    }
+    const isValid = await verifyAdminPassword(adminPassword);
+    if (!isValid) {
+      return NextResponse.json(
+        { error: 'Invalid admin password. Admin approval is required to delete a report.' },
+        { status: 403 }
+      );
+    }
     try {
       await deleteValuation(id);
     } catch (e) {

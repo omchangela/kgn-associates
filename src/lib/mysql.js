@@ -669,6 +669,39 @@ export async function deleteAssignment(id) {
   return true;
 }
 
+export async function updateAssignment(id, data) {
+  const fields = [];
+  const params = [];
+  const allowed = [
+    'employee_id',
+    'employee_name',
+    'kgn_case_id',
+    'case_id',
+    'applicant_name',
+    'contact_number',
+    'bank_name',
+    'branch_name',
+    'property_address',
+    'notes',
+    'pdf_name',
+    'pdf_url',
+  ];
+  for (const key of allowed) {
+    if (data[key] !== undefined) {
+      fields.push(`${key} = ?`);
+      params.push(data[key]);
+    }
+  }
+  if (data.attachments !== undefined) {
+    fields.push('attachments = ?');
+    params.push(JSON.stringify(Array.isArray(data.attachments) ? data.attachments : []));
+  }
+  if (fields.length === 0) return true;
+  params.push(id);
+  await query(`UPDATE assignments SET ${fields.join(', ')} WHERE id = ?`, params);
+  return true;
+}
+
 const mysqlDb = {
   query,
   findUser,
@@ -683,6 +716,7 @@ const mysqlDb = {
   getAssignments,
   createAssignment,
   updateAssignmentStatus,
+  updateAssignment,
   deleteAssignment,
 };
 

@@ -24,6 +24,7 @@ import {
   Trash2
 } from 'lucide-react';
 import { ArchitecturalGridSvg } from '@/components/common/SvgDecorations';
+import AdminPasswordModal from '@/components/admin/AdminPasswordModal';
 import gsap from 'gsap';
 
 export default function AdminDashboardPage() {
@@ -107,23 +108,37 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const handleDeleteReport = async (reportId, reportLabel) => {
-    if (!window.confirm(`Are you sure you want to permanently delete report "${reportLabel || reportId}"?`)) return;
-    setUpdatingId(reportId);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteError, setDeleteError] = useState('');
+  const [deleting, setDeleting] = useState(false);
+
+  const handleDeleteReport = (reportId, reportLabel) => {
+    setDeleteError('');
+    setDeleteTarget({ id: reportId, label: reportLabel || reportId });
+  };
+
+  const confirmDeleteWithPassword = async (password) => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setDeleteError('');
+    setUpdatingId(deleteTarget.id);
     try {
-      const res = await fetch(`/api/valuations/${encodeURIComponent(reportId)}`, {
+      const res = await fetch(`/api/valuations/${encodeURIComponent(deleteTarget.id)}`, {
         method: 'DELETE',
+        headers: { 'x-admin-password': password },
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        showNotification(`Report ${reportLabel || reportId} deleted`, 'success');
+        showNotification(`Report ${deleteTarget.label} deleted`, 'success');
+        setDeleteTarget(null);
         fetchStats();
       } else {
-        showNotification(data.error || 'Failed to delete report', 'error');
+        setDeleteError(data.error || 'Failed to delete report');
       }
     } catch {
-      showNotification('Error deleting report', 'error');
+      setDeleteError('Error deleting report');
     } finally {
+      setDeleting(false);
       setUpdatingId(null);
     }
   };
@@ -576,6 +591,17 @@ export default function AdminDashboardPage() {
           <Footer />
         </div>
       </div>
+
+      <AdminPasswordModal
+        isOpen={Boolean(deleteTarget)}
+        title="Admin Approval Required"
+        description={`Enter your admin password to permanently delete report "${deleteTarget?.label || ''}".`}
+        confirmLabel="Verify & Delete"
+        loading={deleting}
+        error={deleteError}
+        onConfirm={confirmDeleteWithPassword}
+        onClose={() => !deleting && setDeleteTarget(null)}
+      />
     </div>
   );
 }

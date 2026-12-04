@@ -35,6 +35,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { ArchitecturalGridSvg, KgnCrest } from '@/components/common/SvgDecorations';
+import AdminPasswordModal from '@/components/admin/AdminPasswordModal';
 import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
 import ExcelJS from 'exceljs';
@@ -319,26 +320,40 @@ export default function AdminReportsPage() {
     }
   };
 
-  const handleDeleteReport = async (reportId, reportLabel) => {
-    if (!window.confirm(`Are you sure you want to permanently delete report "${reportLabel || reportId}"?`)) return;
-    setUpdatingId(reportId);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteError, setDeleteError] = useState('');
+  const [deleting, setDeleting] = useState(false);
+
+  const handleDeleteReport = (reportId, reportLabel) => {
+    setDeleteError('');
+    setDeleteTarget({ id: reportId, label: reportLabel || reportId });
+  };
+
+  const confirmDeleteWithPassword = async (password) => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    setDeleteError('');
+    setUpdatingId(deleteTarget.id);
     try {
-      const res = await fetch(`/api/valuations/${encodeURIComponent(reportId)}`, {
+      const res = await fetch(`/api/valuations/${encodeURIComponent(deleteTarget.id)}`, {
         method: 'DELETE',
+        headers: { 'x-admin-password': password },
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        showNotification(`Report ${reportLabel || reportId} deleted`, 'success');
-        setReports(prev => prev.filter(r => r.id !== reportId));
-        if (selectedReport && selectedReport.id === reportId) {
+        showNotification(`Report ${deleteTarget.label} deleted`, 'success');
+        setReports(prev => prev.filter(r => r.id !== deleteTarget.id));
+        if (selectedReport && selectedReport.id === deleteTarget.id) {
           setSelectedReport(null);
         }
+        setDeleteTarget(null);
       } else {
-        showNotification(data.error || 'Failed to delete report', 'error');
+        setDeleteError(data.error || 'Failed to delete report');
       }
     } catch {
-      showNotification('Network error deleting report', 'error');
+      setDeleteError('Network error deleting report');
     } finally {
+      setDeleting(false);
       setUpdatingId(null);
     }
   };
@@ -1242,6 +1257,17 @@ export default function AdminReportsPage() {
           </div>
         </div>
       )}
+
+      <AdminPasswordModal
+        isOpen={Boolean(deleteTarget)}
+        title="Admin Approval Required"
+        description={`Enter your admin password to permanently delete report "${deleteTarget?.label || ''}".`}
+        confirmLabel="Verify & Delete"
+        loading={deleting}
+        error={deleteError}
+        onConfirm={confirmDeleteWithPassword}
+        onClose={() => !deleting && setDeleteTarget(null)}
+      />
 
     </div>
   );

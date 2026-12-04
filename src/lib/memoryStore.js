@@ -468,6 +468,32 @@ class MemoryStore {
     return true;
   }
 
+  updateAssignment(id, data) {
+    this.assignments = this.assignments || [];
+    const item = this.assignments.find((a) => a.id === id);
+    if (!item) return false;
+    const allowed = [
+      'employee_id',
+      'employee_name',
+      'kgn_case_id',
+      'case_id',
+      'applicant_name',
+      'contact_number',
+      'bank_name',
+      'branch_name',
+      'property_address',
+      'notes',
+      'pdf_name',
+      'pdf_url',
+      'attachments',
+    ];
+    for (const key of allowed) {
+      if (data[key] !== undefined) item[key] = data[key];
+    }
+    item.updated_at = new Date().toISOString();
+    return true;
+  }
+
   deleteAssignment(id) {
     this.assignments = this.assignments || [];
     this.assignments = this.assignments.filter((a) => a.id !== id);
