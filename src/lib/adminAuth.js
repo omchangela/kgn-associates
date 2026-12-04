@@ -14,8 +14,8 @@ export async function verifyAdminPassword(password) {
     return true;
   }
 
-  // Built-in admin password from /api/auth/login
-  if (pwd === '12345678') {
+  // Built-in admin password
+  if (pwd === 'Kgn@#7707') {
     return true;
   }
 

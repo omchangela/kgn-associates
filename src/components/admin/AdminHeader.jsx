@@ -107,7 +107,7 @@ export default function AdminHeader({ onMenuToggle, title = 'Executive Administr
           </div>
           <div>
             <div style={{ fontSize: '0.85rem', fontWeight: '700', color: '#1e293b', lineHeight: 1.1 }}>
-              admin@admin.com
+              kgn@admin.com
             </div>
             <div style={{ fontSize: '0.72rem', color: 'var(--primary-gold)', fontWeight: '600' }}>
               Super Administrator

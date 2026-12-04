@@ -90,7 +90,7 @@ async function ensureTables() {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
     `);
 
-    // Seed default admin if user table is empty
+    // Seed default admin (kgn@admin.com) if user table is empty
     const [existing] = await p.query('SELECT COUNT(*) as count FROM users');
     if (existing[0]?.count === 0) {
       await p.query(`
@@ -98,8 +98,8 @@ async function ensureTables() {
         VALUES (
           'user_admin_1',
           'admin',
-          'admin@kgnassociates.com',
-          '$2b$10$XLDQ/VqWTyFbz59OHSx/Ru2ZeNHrFyXW4g0qCDL98sjxwuhIPxtny',
+          'kgn@admin.com',
+          '$2b$10$cpoAOv3XBR399syI1Dw9UOjcfShR5y5H1zVvId9DO0GI0FvxchP9e',
           'KGN',
           'Admin',
           '+91 98765 43210',
@@ -107,95 +107,6 @@ async function ensureTables() {
           'active'
         )
       `);
-    }
-
-    // Seed admin@admin.com / 12345678 if not present
-    const [adminExists] = await p.query('SELECT id FROM users WHERE email = ?', ['admin@admin.com']);
-    if (!adminExists || adminExists.length === 0) {
-      await p.query(`
-        INSERT INTO users (id, username, email, password, first_name, last_name, phone_number, role, status)
-        VALUES (
-          'user_admin_root',
-          'admin_admin',
-          'admin@admin.com',
-          '$2b$10$uRO6yzoFa7Wx2/l4L6XgMeb2U0CeQ5/2zIqh5LcdflFZGCPw3eteS',
-          'Executive',
-          'Admin',
-          '+91 98765 43210',
-          'admin',
-          'active'
-        )
-      `);
-    }
-
-    // Seed sample reports if table has <= 1 report
-    const [valCount] = await p.query('SELECT COUNT(*) as count FROM valuations');
-    if (valCount[0]?.count <= 1) {
-      const sampleVal2 = {
-        id: 'val_hdfc_002',
-        report_number: 'KGN-2026-002',
-        status: 'pending',
-        applicant_name: 'Dr. Anand Verma',
-        bank_name: 'HDFC Bank Ltd',
-        locality_name: 'Gachibowli, Financial District',
-        final_market_value: 18500000,
-        createdBy: 'emp_1790673965630',
-        institution_details: {
-          applicant_name: 'Dr. Anand Verma',
-          bank_name: 'HDFC Bank Ltd',
-          branch_name: 'Banjara Hills, Hyderabad',
-          loan_application_id: 'HDFC-MORT-8812',
-          product_loan_type: 'Mortgage Loan',
-          date_of_report: '2026-03-24'
-        },
-        property_identification: {
-          locality_name: 'Gachibowli, Financial District',
-          plot_no_flat_no: 'Unit 301, Cyber Heights'
-        },
-        final_valuation: {
-          final_market_value: 18500000,
-          distress_value: 15000000,
-          forced_sale_value: 14000000,
-          valuer_name: 'Er. Arjun Reddy'
-        }
-      };
-
-      const sampleVal3 = {
-        id: 'val_icici_003',
-        report_number: 'KGN-2026-003',
-        status: 'rejected',
-        applicant_name: 'Pooja Enterprises',
-        bank_name: 'ICICI Bank Ltd',
-        locality_name: 'GIDC Pandesara, Surat',
-        final_market_value: 29000000,
-        createdBy: 'emp_1790673965630',
-        institution_details: {
-          applicant_name: 'Pooja Enterprises',
-          bank_name: 'ICICI Bank Ltd',
-          branch_name: 'Ring Road, Surat',
-          loan_application_id: 'ICICI-LAP-4412',
-          product_loan_type: 'Loan Against Property',
-          date_of_report: '2026-03-25'
-        },
-        property_identification: {
-          locality_name: 'GIDC Pandesara, Surat',
-          plot_no_flat_no: 'Shed No. 12'
-        },
-        final_valuation: {
-          final_market_value: 29000000,
-          distress_value: 23000000,
-          forced_sale_value: 21500000,
-          valuer_name: 'Er. Arjun Reddy'
-        }
-      };
-
-      await p.query(`
-        INSERT IGNORE INTO valuations (id, report_number, status, applicant_name, bank_name, locality_name, final_market_value, data)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?, ?, ?)
-      `, [
-        sampleVal2.id, sampleVal2.report_number, sampleVal2.status, sampleVal2.applicant_name, sampleVal2.bank_name, sampleVal2.locality_name, sampleVal2.final_market_value, JSON.stringify(sampleVal2),
-        sampleVal3.id, sampleVal3.report_number, sampleVal3.status, sampleVal3.applicant_name, sampleVal3.bank_name, sampleVal3.locality_name, sampleVal3.final_market_value, JSON.stringify(sampleVal3)
-      ]);
     }
 
     await p.query(`

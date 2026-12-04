@@ -481,7 +481,7 @@ export default function AdminDashboardPage() {
                       {stats.recentEmployees.map((emp) => {
                         const initials = (emp.first_name ? emp.first_name[0] : emp.username[0] || 'V').toUpperCase();
                         const isActive = emp.status !== 'inactive';
-                        const isRoot = emp.id === 'user_admin_root' || emp.id === 'user_admin_1' || emp.email === 'admin@admin.com';
+                        const isRoot = emp.id === 'user_admin_root' || emp.id === 'user_admin_1' || emp.email === 'kgn@admin.com' || emp.email === 'admin@admin.com';
 
                         return (
                           <div

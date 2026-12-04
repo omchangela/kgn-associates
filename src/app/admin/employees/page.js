@@ -315,7 +315,7 @@ function AdminEmployeesContent() {
                       const initials = (u.first_name ? u.first_name[0] : u.username?.[0] || 'V').toUpperCase();
                       const fullName = `${u.first_name || ''} ${u.last_name || ''}`.trim() || u.username;
                       const isActive = u.status !== 'inactive';
-                      const isRootAdmin = u.email === 'admin@admin.com';
+                      const isRootAdmin = u.email === 'kgn@admin.com' || u.email === 'admin@admin.com';
                       return (
                         <tr key={u.id}>
                           <td>

@@ -20,36 +20,14 @@ export async function POST(req) {
     // These always work regardless of DB/memory state (Vercel serverless safe)
     const KNOWN_CREDENTIALS = [
       {
-        identifiers: ['admin@kgnassociates.com', 'admin', 'kgn'],
-        password: '12345678',
+        identifiers: ['kgn@admin.com', 'admin', 'kgn'],
+        password: 'Kgn@#7707',
         user: {
           id: 'user_admin_1', username: 'admin',
-          email: 'admin@kgnassociates.com',
+          email: 'kgn@admin.com',
           first_name: 'KGN', last_name: 'Admin',
           phone_number: '+91 98765 43210',
           role: 'admin', status: 'active',
-        },
-      },
-      {
-        identifiers: ['admin@admin.com', 'admin_super'],
-        password: '12345678',
-        user: {
-          id: 'user_admin_root', username: 'admin_super',
-          email: 'admin@admin.com',
-          first_name: 'Executive', last_name: 'Admin',
-          phone_number: '+91 98765 43210',
-          role: 'admin', status: 'active',
-        },
-      },
-      {
-        identifiers: ['rajesh@kgnassociates.com', 'rajesh_valuer'],
-        password: '12345678',
-        user: {
-          id: 'user_emp_1', username: 'rajesh_valuer',
-          email: 'rajesh@kgnassociates.com',
-          first_name: 'Rajesh', last_name: 'Kumar',
-          phone_number: '+91 98765 43211',
-          role: 'valuer', status: 'active',
         },
       },
     ];
