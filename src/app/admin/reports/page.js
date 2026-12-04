@@ -422,6 +422,10 @@ export default function AdminReportsPage() {
         (selectedStatus === 'approved' && (rStatus === 'approved' || rStatus === 'completed')) ||
         (selectedStatus === 'rejected' && rStatus === 'rejected') ||
         (selectedStatus === 'pending' && (rStatus === 'pending' || rStatus === 'in_progress')) ||
+        (selectedStatus === 'holded' && rStatus === 'holded') ||
+        (selectedStatus === 'disbursed_to_fi' && rStatus === 'disbursed_to_fi') ||
+        (selectedStatus === 'under_query' && rStatus === 'under_query') ||
+        (selectedStatus === 'others' && (rStatus === 'others' || rStatus.startsWith('others:'))) ||
         (selectedStatus === 'draft' && rStatus === 'draft');
 
       let matchDate = true;
@@ -592,8 +596,12 @@ export default function AdminReportsPage() {
     const approved = reports.filter(r => r.status === 'approved' || r.status === 'completed').length;
     const rejected = reports.filter(r => r.status === 'rejected').length;
     const pending = reports.filter(r => r.status === 'pending' || r.status === 'in_progress').length;
+    const holded = reports.filter(r => r.status === 'holded').length;
+    const disbursed_to_fi = reports.filter(r => r.status === 'disbursed_to_fi').length;
+    const under_query = reports.filter(r => r.status === 'under_query').length;
+    const others = reports.filter(r => r.status === 'others' || (r.status || '').toLowerCase().startsWith('others:')).length;
     const draft = reports.filter(r => r.status === 'draft' || !r.status).length;
-    return { total, approved, rejected, pending, draft };
+    return { total, approved, rejected, pending, holded, disbursed_to_fi, under_query, others, draft };
   }, [reports]);
 
   const formatCurrency = (val) => {
@@ -602,7 +610,8 @@ export default function AdminReportsPage() {
   };
 
   const getStatusBadge = (status, allowEdit) => {
-    const s = (status || 'draft').toLowerCase();
+    const raw = status || 'draft';
+    const s = raw.toLowerCase();
     if (s === 'correction_needed' || allowEdit) {
       return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
@@ -621,10 +630,51 @@ export default function AdminReportsPage() {
     if (s === 'rejected') {
       return <span className={`${styles.statusBadge} ${styles.statusRejected}`}><XCircle size={13} /> Rejected</span>;
     }
+    if (s === 'holded') {
+      return (
+        <span className={styles.statusBadge} style={{ background: 'rgba(245, 158, 11, 0.14)', color: '#b45309', border: '1px solid rgba(245, 158, 11, 0.4)' }}>
+          <Clock size={13} /> Holded
+        </span>
+      );
+    }
+    if (s === 'disbursed_to_fi') {
+      return (
+        <span className={styles.statusBadge} style={{ background: 'rgba(37, 99, 235, 0.12)', color: '#1d4ed8', border: '1px solid rgba(37, 99, 235, 0.35)' }}>
+          <Send size={13} /> Disbursed to FI
+        </span>
+      );
+    }
+    if (s === 'under_query') {
+      return (
+        <span className={styles.statusBadge} style={{ background: 'rgba(147, 51, 234, 0.12)', color: '#7e22ce', border: '1px solid rgba(147, 51, 234, 0.35)' }}>
+          <AlertCircle size={13} /> Under Query
+        </span>
+      );
+    }
+    if (s === 'others' || s.startsWith('others:')) {
+      const customText = raw.includes(':') ? raw.split(':').slice(1).join(':').trim() : '';
+      return (
+        <span className={styles.statusBadge} style={{ background: 'rgba(100, 116, 139, 0.14)', color: '#334155', border: '1px solid rgba(100, 116, 139, 0.35)' }}>
+          <FileText size={13} /> {customText ? `Others: ${customText}` : 'Others'}
+        </span>
+      );
+    }
     if (s === 'pending' || s === 'in_progress') {
       return <span className={`${styles.statusBadge} ${styles.statusPending}`}><Clock size={13} /> Under Review</span>;
     }
     return <span className={`${styles.statusBadge} ${styles.statusDraft}`}><FileText size={13} /> Draft</span>;
+  };
+
+  const handleStatusSelectChange = (repId, nextVal) => {
+    if (!nextVal) return;
+    if (nextVal === 'others') {
+      const custom = window.prompt('Enter custom status / remark (optional):', '');
+      if (custom === null) return;
+      const trimmed = custom.trim();
+      handleUpdateStatus(repId, trimmed ? `others: ${trimmed.slice(0, 38)}` : 'others');
+      return;
+    }
+    handleUpdateStatus(repId, nextVal);
   };
 
   return (
@@ -828,6 +878,34 @@ export default function AdminReportsPage() {
                   <span>Rejected</span>
                   <span className={styles.tabCount}>{counts.rejected}</span>
                 </button>
+                <button
+                  className={`${styles.filterTab} ${selectedStatus === 'holded' ? styles.filterTabActive : ''}`}
+                  onClick={() => setSelectedStatus('holded')}
+                >
+                  <span>Holded</span>
+                  <span className={styles.tabCount}>{counts.holded}</span>
+                </button>
+                <button
+                  className={`${styles.filterTab} ${selectedStatus === 'disbursed_to_fi' ? styles.filterTabActive : ''}`}
+                  onClick={() => setSelectedStatus('disbursed_to_fi')}
+                >
+                  <span>Disbursed to FI</span>
+                  <span className={styles.tabCount}>{counts.disbursed_to_fi}</span>
+                </button>
+                <button
+                  className={`${styles.filterTab} ${selectedStatus === 'under_query' ? styles.filterTabActive : ''}`}
+                  onClick={() => setSelectedStatus('under_query')}
+                >
+                  <span>Under Query</span>
+                  <span className={styles.tabCount}>{counts.under_query}</span>
+                </button>
+                <button
+                  className={`${styles.filterTab} ${selectedStatus === 'others' ? styles.filterTabActive : ''}`}
+                  onClick={() => setSelectedStatus('others')}
+                >
+                  <span>Others</span>
+                  <span className={styles.tabCount}>{counts.others}</span>
+                </button>
               </div>
             </div>
 
@@ -1002,29 +1080,37 @@ export default function AdminReportsPage() {
                                   <span>{r.allow_employee_edit ? 'Revoke Access' : 'Grant Valuer Access'}</span>
                                 </button>
 
-                                {/* Approve button */}
-                                <button
-                                  type="button"
-                                  onClick={() => handleUpdateStatus(repId, 'approved')}
-                                  disabled={isUpdating || isApproved}
-                                  className={`${styles.approveBtn} ${isApproved ? styles.actionBtnDisabled : ''}`}
-                                  title={isApproved ? 'Report already approved' : 'Approve this valuation report'}
+                                {/* Status Action Dropdown */}
+                                <select
+                                  value={
+                                    (r.status || '').toLowerCase().startsWith('others:')
+                                      ? 'others'
+                                      : (['approved', 'rejected', 'holded', 'disbursed_to_fi', 'under_query', 'others'].includes((r.status || '').toLowerCase())
+                                          ? (r.status || '').toLowerCase()
+                                          : '')
+                                  }
+                                  disabled={isUpdating}
+                                  onChange={(e) => handleStatusSelectChange(repId, e.target.value)}
+                                  title="Set report status"
+                                  style={{
+                                    padding: '6px 10px',
+                                    borderRadius: '6px',
+                                    border: '1px solid #cbd5e1',
+                                    background: '#ffffff',
+                                    color: '#0f172a',
+                                    fontSize: '0.78rem',
+                                    fontWeight: 600,
+                                    cursor: isUpdating ? 'wait' : 'pointer',
+                                  }}
                                 >
-                                  <Check size={14} />
-                                  <span>{isApproved ? 'Approved' : 'Approve'}</span>
-                                </button>
-
-                                {/* Reject button */}
-                                <button
-                                  type="button"
-                                  onClick={() => handleUpdateStatus(repId, 'rejected')}
-                                  disabled={isUpdating || isRejected}
-                                  className={`${styles.rejectBtn} ${isRejected ? styles.actionBtnDisabled : ''}`}
-                                  title={isRejected ? 'Report already rejected' : 'Reject this valuation report'}
-                                >
-                                  <X size={14} />
-                                  <span>{isRejected ? 'Rejected' : 'Reject'}</span>
-                                </button>
+                                  <option value="" disabled>Set Status...</option>
+                                  <option value="approved">Approved</option>
+                                  <option value="rejected">Rejected</option>
+                                  <option value="holded">Holded</option>
+                                  <option value="disbursed_to_fi">Disbursed to FI</option>
+                                  <option value="under_query">Under Query</option>
+                                  <option value="others">Others</option>
+                                </select>
 
                                 {/* Delete button */}
                                 <button

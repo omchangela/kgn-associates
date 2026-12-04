@@ -56,6 +56,9 @@ export default function AdminAllotmentsPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleteError, setDeleteError] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const [manualStatusRowId, setManualStatusRowId] = useState(null);
+  const [manualStatusText, setManualStatusText] = useState('');
+  const [updatingStatusId, setUpdatingStatusId] = useState(null);
 
   const autoKgnCaseId = form.kgn_case_id || generateKgnCaseId((assignments?.length || 0) + 1);
 
@@ -386,6 +389,34 @@ export default function AdminAllotmentsPage() {
       showNotification(err.message || 'Failed to allot case', 'error');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleUpdateAssignmentStatus = async (assignmentId, nextStatus) => {
+    const clean = (nextStatus || '').trim();
+    if (!clean) return;
+    setUpdatingStatusId(assignmentId);
+    try {
+      const res = await fetch('/api/assignments', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: assignmentId, status: clean }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showNotification(data.error || 'Failed to update status', 'error');
+        return;
+      }
+      setAssignments((prev) =>
+        prev.map((item) => (item.id === assignmentId ? { ...item, status: clean } : item))
+      );
+      setManualStatusRowId(null);
+      setManualStatusText('');
+      showNotification(`Status updated to "${clean}"`, 'success');
+    } catch {
+      showNotification('Network error updating status', 'error');
+    } finally {
+      setUpdatingStatusId(null);
     }
   };
 
@@ -913,6 +944,7 @@ export default function AdminAllotmentsPage() {
                       <th>Applicant &amp; Bank</th>
                       <th>Property Address</th>
                       <th>Attached PDF</th>
+                      <th>Status</th>
                       <th>Date</th>
                       <th style={{ textAlign: 'center' }}>Actions</th>
                     </tr>
@@ -920,13 +952,13 @@ export default function AdminAllotmentsPage() {
                   <tbody>
                     {loading ? (
                       <tr>
-                        <td colSpan={7} style={{ textAlign: 'center', padding: '48px', color: '#94a3b8' }}>
+                        <td colSpan={8} style={{ textAlign: 'center', padding: '48px', color: '#94a3b8' }}>
                           Loading allotted cases...
                         </td>
                       </tr>
                     ) : assignments.length === 0 ? (
                       <tr>
-                        <td colSpan={7} style={{ textAlign: 'center', padding: '48px', color: '#94a3b8' }}>
+                        <td colSpan={8} style={{ textAlign: 'center', padding: '48px', color: '#94a3b8' }}>
                           No cases allotted yet. Use the form above to assign work to an employee.
                         </td>
                       </tr>
@@ -1012,6 +1044,134 @@ export default function AdminAllotmentsPage() {
                                 </div>
                               );
                             })()}
+                          </td>
+                          <td style={{ minWidth: '155px' }}>
+                            {manualStatusRowId === a.id ? (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                <input
+                                  type="text"
+                                  autoFocus
+                                  placeholder="Type custom status..."
+                                  value={manualStatusText}
+                                  onChange={(e) => setManualStatusText(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      handleUpdateAssignmentStatus(a.id, manualStatusText);
+                                    } else if (e.key === 'Escape') {
+                                      setManualStatusRowId(null);
+                                      setManualStatusText('');
+                                    }
+                                  }}
+                                  style={{
+                                    width: '100%',
+                                    padding: '6px 8px',
+                                    borderRadius: '6px',
+                                    border: '1px solid #cbd5e1',
+                                    fontSize: '0.78rem',
+                                    color: '#0f172a',
+                                    background: '#ffffff',
+                                  }}
+                                />
+                                <div style={{ display: 'flex', gap: '4px' }}>
+                                  <button
+                                    type="button"
+                                    disabled={updatingStatusId === a.id || !manualStatusText.trim()}
+                                    onClick={() => handleUpdateAssignmentStatus(a.id, manualStatusText)}
+                                    style={{
+                                      flex: 1,
+                                      padding: '4px 8px',
+                                      borderRadius: '5px',
+                                      border: 'none',
+                                      background: '#15803d',
+                                      color: '#ffffff',
+                                      fontSize: '0.72rem',
+                                      fontWeight: 700,
+                                      cursor: 'pointer',
+                                    }}
+                                  >
+                                    Save
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setManualStatusRowId(null);
+                                      setManualStatusText('');
+                                    }}
+                                    style={{
+                                      padding: '4px 8px',
+                                      borderRadius: '5px',
+                                      border: '1px solid #cbd5e1',
+                                      background: '#f8fafc',
+                                      color: '#475569',
+                                      fontSize: '0.72rem',
+                                      fontWeight: 600,
+                                      cursor: 'pointer',
+                                    }}
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                                <span
+                                  style={{
+                                    display: 'inline-block',
+                                    alignSelf: 'flex-start',
+                                    padding: '3px 8px',
+                                    borderRadius: '999px',
+                                    fontSize: '0.72rem',
+                                    fontWeight: 700,
+                                    background: '#f1f5f9',
+                                    color: '#0f172a',
+                                    border: '1px solid #cbd5e1',
+                                    textTransform: 'capitalize',
+                                  }}
+                                >
+                                  {(a.status || 'assigned').replace(/_/g, ' ')}
+                                </span>
+                                <select
+                                  value={
+                                    ['assigned', 'accepted', 'holded', 'under_query', 'disbursed_to_fi', 'approved', 'rejected'].includes((a.status || '').toLowerCase())
+                                      ? (a.status || '').toLowerCase()
+                                      : '__custom__'
+                                  }
+                                  disabled={updatingStatusId === a.id}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    if (val === '__manual__') {
+                                      setManualStatusRowId(a.id);
+                                      setManualStatusText(a.status || '');
+                                    } else if (val !== '__custom__') {
+                                      handleUpdateAssignmentStatus(a.id, val);
+                                    }
+                                  }}
+                                  style={{
+                                    padding: '5px 8px',
+                                    borderRadius: '6px',
+                                    border: '1px solid #cbd5e1',
+                                    background: '#ffffff',
+                                    color: '#0f172a',
+                                    fontSize: '0.75rem',
+                                    fontWeight: 600,
+                                    cursor: updatingStatusId === a.id ? 'wait' : 'pointer',
+                                  }}
+                                >
+                                  {!['assigned', 'accepted', 'holded', 'under_query', 'disbursed_to_fi', 'approved', 'rejected'].includes((a.status || '').toLowerCase()) && (
+                                    <option value="__custom__">{a.status}</option>
+                                  )}
+                                  <option value="assigned">Assigned</option>
+                                  <option value="accepted">Accepted</option>
+                                  <option value="holded">Holded</option>
+                                  <option value="under_query">Under Query</option>
+                                  <option value="disbursed_to_fi">Disbursed to FI</option>
+                                  <option value="approved">Approved</option>
+                                  <option value="rejected">Rejected</option>
+                                  <option value="__manual__">Manual Entry...</option>
+                                </select>
+                              </div>
+                            )}
                           </td>
                           <td style={{ fontSize: '0.8rem', color: '#64748b' }}>
                             {a.created_at ? new Date(a.created_at).toLocaleDateString('en-IN') : 'Recent'}
