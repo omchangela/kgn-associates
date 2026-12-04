@@ -20,7 +20,8 @@ import {
   UserPlus, 
   AlertCircle,
   Building,
-  RefreshCw
+  RefreshCw,
+  Trash2
 } from 'lucide-react';
 import { ArchitecturalGridSvg } from '@/components/common/SvgDecorations';
 import gsap from 'gsap';
@@ -101,6 +102,27 @@ export default function AdminDashboardPage() {
       }
     } catch (err) {
       showNotification('Error updating report status', 'error');
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const handleDeleteReport = async (reportId, reportLabel) => {
+    if (!window.confirm(`Are you sure you want to permanently delete report "${reportLabel || reportId}"?`)) return;
+    setUpdatingId(reportId);
+    try {
+      const res = await fetch(`/api/valuations/${encodeURIComponent(reportId)}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        showNotification(`Report ${reportLabel || reportId} deleted`, 'success');
+        fetchStats();
+      } else {
+        showNotification(data.error || 'Failed to delete report', 'error');
+      }
+    } catch {
+      showNotification('Error deleting report', 'error');
     } finally {
       setUpdatingId(null);
     }
@@ -390,6 +412,17 @@ export default function AdminDashboardPage() {
                                     <Download size={12} />
                                     <span>PDF</span>
                                   </a>
+                                  <button
+                                    type="button"
+                                    className={styles.actionBtnReject}
+                                    onClick={() => handleDeleteReport(r.id, r.report_number || r.id)}
+                                    disabled={updatingId === r.id}
+                                    title="Delete Valuation Report"
+                                    style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                                  >
+                                    <Trash2 size={12} />
+                                    <span>Delete</span>
+                                  </button>
                                 </div>
                               </td>
                             </tr>

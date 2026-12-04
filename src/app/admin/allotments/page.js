@@ -191,34 +191,68 @@ export default function AdminAllotmentsPage() {
 
     setSubmitting(true);
     try {
-      const fd = new FormData();
-      fd.append('employee_id', form.employee_id);
-      fd.append('employee_name', empName);
-      fd.append('kgn_case_id', autoKgnCaseId);
-      fd.append('case_id', form.case_id);
-      fd.append('applicant_name', form.applicant_name);
-      fd.append('contact_number', form.contact_number);
-      fd.append('bank_name', form.bank_name);
-      fd.append('branch_name', form.branch_name);
-      fd.append('property_address', form.property_address);
-      fd.append('notes', form.notes);
+      const filesToUpload = attachments.length > 0
+        ? attachments.map((item) => ({
+            file: item.file,
+            title: item.title || item.file.name,
+          }))
+        : [{
+            file: buildAutoCasePdf(empName),
+            title: `Case Allotment (${autoKgnCaseId})`,
+          }];
 
-      if (attachments.length > 0) {
-        attachments.forEach((item) => {
-          fd.append('files', item.file);
-          fd.append('titles', item.title || item.file.name);
+      const parseJsonSafe = async (res, fallbackMsg) => {
+        const raw = await res.text();
+        try {
+          return JSON.parse(raw);
+        } catch {
+          if (res.status === 413 || /request entity too large/i.test(raw)) {
+            throw new Error('File size exceeds server/domain upload limit (413 Request Entity Too Large). Please upload smaller files or increase client_max_body_size on your domain server.');
+          }
+          throw new Error(raw || fallbackMsg || `Server error (${res.status})`);
+        }
+      };
+
+      const uploadedAttachments = [];
+      for (const item of filesToUpload) {
+        const upFd = new FormData();
+        upFd.append('file', item.file);
+        const upRes = await fetch('/api/upload', {
+          method: 'POST',
+          body: upFd,
         });
-      } else {
-        const autoFile = buildAutoCasePdf(empName);
-        fd.append('files', autoFile);
-        fd.append('titles', `Case Allotment (${autoKgnCaseId})`);
+        const upData = await parseJsonSafe(upRes, `Failed to upload ${item.file.name}`);
+        if (!upRes.ok || !upData.success) {
+          throw new Error(upData.error || `Failed to upload ${item.file.name}`);
+        }
+        uploadedAttachments.push({
+          title: (item.title || '').trim() || item.file.name.replace(/\.[^.]+$/, ''),
+          file_name: item.file.name,
+          file_url: upData.url || upData.dataUrl,
+          mime_type: item.file.type || 'application/pdf',
+        });
       }
 
       const res = await fetch('/api/assignments', {
         method: 'POST',
-        body: fd,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          employee_id: form.employee_id,
+          employee_name: empName,
+          kgn_case_id: autoKgnCaseId,
+          case_id: form.case_id,
+          applicant_name: form.applicant_name,
+          contact_number: form.contact_number,
+          bank_name: form.bank_name,
+          branch_name: form.branch_name,
+          property_address: form.property_address,
+          notes: form.notes,
+          attachments: uploadedAttachments,
+          pdf_name: uploadedAttachments[0]?.file_name || '',
+          pdf_url: uploadedAttachments[0]?.file_url || '',
+        }),
       });
-      const data = await res.json();
+      const data = await parseJsonSafe(res, 'Failed to allot case');
       if (!res.ok) throw new Error(data.error || 'Failed to allot case');
 
       showNotification(`Case allotted to ${empName || 'employee'} successfully!`, 'success');

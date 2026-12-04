@@ -32,6 +32,7 @@ import {
   Send,
   Download,
   FileSpreadsheet,
+  Trash2,
 } from 'lucide-react';
 import { ArchitecturalGridSvg, KgnCrest } from '@/components/common/SvgDecorations';
 import JSZip from 'jszip';
@@ -313,6 +314,30 @@ export default function AdminReportsPage() {
       }
     } catch {
       showNotification('Network error updating status', 'error');
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const handleDeleteReport = async (reportId, reportLabel) => {
+    if (!window.confirm(`Are you sure you want to permanently delete report "${reportLabel || reportId}"?`)) return;
+    setUpdatingId(reportId);
+    try {
+      const res = await fetch(`/api/valuations/${encodeURIComponent(reportId)}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        showNotification(`Report ${reportLabel || reportId} deleted`, 'success');
+        setReports(prev => prev.filter(r => r.id !== reportId));
+        if (selectedReport && selectedReport.id === reportId) {
+          setSelectedReport(null);
+        }
+      } else {
+        showNotification(data.error || 'Failed to delete report', 'error');
+      }
+    } catch {
+      showNotification('Network error deleting report', 'error');
     } finally {
       setUpdatingId(null);
     }
@@ -984,6 +1009,18 @@ export default function AdminReportsPage() {
                                 >
                                   <X size={14} />
                                   <span>{isRejected ? 'Rejected' : 'Reject'}</span>
+                                </button>
+
+                                {/* Delete button */}
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteReport(repId, r.report_number || repId)}
+                                  disabled={isUpdating}
+                                  className={styles.rejectBtn}
+                                  title="Permanently delete this valuation report"
+                                >
+                                  <Trash2 size={14} />
+                                  <span>Delete</span>
                                 </button>
 
                                 {/* Details / Quick View */}
