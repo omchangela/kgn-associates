@@ -18,23 +18,28 @@ export async function POST(req) {
     const bytes = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
 
-    // Ensure public/uploads directory exists
-    const uploadsDir = path.join(process.cwd(), 'public', 'uploads');
-    if (!fs.existsSync(uploadsDir)) {
-      fs.mkdirSync(uploadsDir, { recursive: true });
-    }
-
     const ext = path.extname(file.name || 'image.jpg') || '.jpg';
     const cleanBase = path.basename(file.name || 'image', ext).replace(/[^a-zA-Z0-9_-]/g, '_');
     const filename = `${Date.now()}_${cleanBase}${ext}`;
-    const filePath = path.join(uploadsDir, filename);
-
-    // Write file to public/uploads
-    fs.writeFileSync(filePath, buffer);
 
     const mimeType = file.type || 'image/jpeg';
     const base64Data = buffer.toString('base64');
     const dataUrl = `data:${mimeType};base64,${base64Data}`;
+
+    // Write to public/uploads when the filesystem is writable (fails on read-only serverless hosts like Vercel)
+    let savedToDisk = false;
+    try {
+      const uploadsDir = path.join(process.cwd(), 'public', 'uploads');
+      if (!fs.existsSync(uploadsDir)) {
+        fs.mkdirSync(uploadsDir, { recursive: true });
+      }
+      fs.writeFileSync(path.join(uploadsDir, filename), buffer);
+      savedToDisk = true;
+    } catch (_) {
+      // Read-only filesystem; fall back to dataUrl
+    }
+
+    const publicUrl = savedToDisk ? `/uploads/${filename}` : dataUrl;
 
     // Optional metadata if passed in multipart form
     const description = formData.get('description') || '';
@@ -46,8 +51,8 @@ export async function POST(req) {
     return NextResponse.json({
       success: true,
       filename,
-      url: `/uploads/${filename}`,
-      full_url: `/uploads/${filename}`,
+      url: publicUrl,
+      full_url: publicUrl,
       size: buffer.length,
       mimetype: mimeType,
       dataUrl,
