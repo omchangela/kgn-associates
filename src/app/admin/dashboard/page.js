@@ -329,6 +329,7 @@ export default function AdminDashboardPage() {
                       <tr>
                         <th>Report Ref</th>
                         <th>Applicant &amp; Bank</th>
+                        <th>Employee</th>
                         <th>Valuation</th>
                         <th>Status</th>
                         <th style={{ textAlign: 'right' }}>Admin Actions</th>
@@ -337,7 +338,7 @@ export default function AdminDashboardPage() {
                     <tbody>
                       {stats.recentReports.length === 0 ? (
                         <tr>
-                          <td colSpan={5} style={{ textAlign: 'center', padding: '30px', color: 'var(--text-muted)' }}>
+                          <td colSpan={6} style={{ textAlign: 'center', padding: '30px', color: 'var(--text-muted)' }}>
                             No valuation reports recorded yet.
                           </td>
                         </tr>
@@ -360,6 +361,11 @@ export default function AdminDashboardPage() {
                                 <div style={{ fontWeight: '600' }}>{r.applicant_name || 'Applicant'}</div>
                                 <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
                                   {r.bank_name || 'Bank'}
+                                </div>
+                              </td>
+                              <td>
+                                <div style={{ fontWeight: '600', color: '#334155', fontSize: '0.86rem' }}>
+                                  {r.employee_name || '—'}
                                 </div>
                               </td>
                               <td style={{ fontWeight: '700', color: 'var(--primary-gold)' }}>

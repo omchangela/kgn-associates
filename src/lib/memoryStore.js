@@ -388,16 +388,24 @@ class MemoryStore {
     const rejectedReports = this.valuations.filter(v => v.status === 'rejected').length;
     const draftReports = this.valuations.filter(v => v.status === 'draft' || v.status === 'in_progress').length;
 
-    const recentReports = [...this.valuations].reverse().slice(0, 8).map(v => ({
-      id: v.id || v._id,
-      report_number: v.report_number,
-      status: v.status || 'completed',
-      applicant_name: v.institutionDetails?.applicant_name || 'Client',
-      bank_name: v.institutionDetails?.bank_name || 'Bank',
-      locality_name: v.propertyIdentification?.locality_name || 'Location',
-      final_market_value: v.valuationSummary?.final_market_value || 12500000,
-      updated_at: v.updatedAt || v.createdAt || new Date().toISOString(),
-    }));
+    const recentReports = [...this.valuations].reverse().slice(0, 8).map(v => {
+      const inst = v.institutionDetails || v.institution_details || {};
+      const fin = v.finalValuation || v.final_valuation || {};
+      const creatorId = v.createdBy || v.created_by;
+      const creator = creatorId ? this.users.find(u => u.id === creatorId || u._id === creatorId) : null;
+      const creatorName = creator ? (`${creator.first_name || ''} ${creator.last_name || ''}`.trim() || creator.username) : '';
+      return {
+        id: v.id || v._id,
+        report_number: v.report_number,
+        status: v.status || 'completed',
+        applicant_name: inst.applicant_name || 'Client',
+        bank_name: inst.bank_name || 'Bank',
+        locality_name: v.propertyIdentification?.locality_name || 'Location',
+        final_market_value: v.valuationSummary?.final_market_value || 12500000,
+        updated_at: v.updatedAt || v.createdAt || new Date().toISOString(),
+        employee_name: inst.site_engineer_name || fin.valuer_name || inst.vendor_engineer_institution_name || creatorName || '',
+      };
+    });
 
     const recentEmployees = [...this.users].reverse().slice(0, 8).map(u => ({
       id: u.id || u._id,

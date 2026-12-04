@@ -361,11 +361,18 @@ export async function getAdminStats() {
     const reportStats = reportRows[0] || {};
 
     const recentReports = await query(`
-      SELECT id, report_number, status, applicant_name, bank_name, locality_name, final_market_value, updated_at
+      SELECT id, report_number, status, applicant_name, bank_name, locality_name, final_market_value, updated_at, data
       FROM valuations
       ORDER BY updated_at DESC
       LIMIT 8
     `);
+
+    const allUsersList = await query(`SELECT id, username, first_name, last_name FROM users`);
+    const userNameMap = new Map();
+    for (const u of (allUsersList || [])) {
+      const fullName = `${u.first_name || ''} ${u.last_name || ''}`.trim() || u.username || '';
+      if (u.id) userNameMap.set(u.id, fullName);
+    }
 
     const recentEmployees = await query(`
       SELECT id, username, email, first_name, last_name, phone_number, COALESCE(city, '') as city, role, COALESCE(status, 'active') as status, created_at
@@ -382,16 +389,34 @@ export async function getAdminStats() {
       approvedReports: Number(reportStats.approved_reports || 0),
       rejectedReports: Number(reportStats.rejected_reports || 0),
       draftReports: Number(reportStats.draft_reports || 0),
-      recentReports: (recentReports || []).map(r => ({
-        id: r.id,
-        report_number: r.report_number,
-        status: r.status,
-        applicant_name: r.applicant_name,
-        bank_name: r.bank_name,
-        locality_name: r.locality_name,
-        final_market_value: r.final_market_value,
-        updated_at: r.updated_at,
-      })),
+      recentReports: (recentReports || []).map(r => {
+        let parsed = {};
+        try {
+          parsed = typeof r.data === 'string' ? JSON.parse(r.data) : (r.data || {});
+        } catch {}
+        const inst = parsed.institutionDetails || parsed.institution_details || {};
+        const fin = parsed.finalValuation || parsed.final_valuation || {};
+        const creatorId = parsed.createdBy || parsed.created_by;
+        const employee_name =
+          inst.site_engineer_name ||
+          fin.valuer_name ||
+          inst.vendor_engineer_institution_name ||
+          inst.valuer_name ||
+          (creatorId ? userNameMap.get(creatorId) : '') ||
+          parsed.createdByName ||
+          '';
+        return {
+          id: r.id,
+          report_number: r.report_number,
+          status: r.status,
+          applicant_name: r.applicant_name,
+          bank_name: r.bank_name,
+          locality_name: r.locality_name,
+          final_market_value: r.final_market_value,
+          updated_at: r.updated_at,
+          employee_name,
+        };
+      }),
       recentEmployees: (recentEmployees || []).map(e => ({
         id: e.id,
         username: e.username,
