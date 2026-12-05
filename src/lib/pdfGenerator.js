@@ -66,12 +66,25 @@ export function generateValuationPdf(report) {
   const finalVal = report.finalValuation || report.final_valuation || {};
   const loc = report.locationDetails || report.location_details || {};
   const char = report.propertyCharacteristics || report.property_characteristics || {};
+  const photoRemarks = report.photoRemarks || report.photo_remarks || {};
   const ndma = report.ndmaParameters || report.ndma_parameters || {};
   const landExts = report.landExtentValuations || report.land_extent_valuations || [];
   const guidelineExts = report.guidelineLandExtentValuations || report.guideline_land_extent_valuations || [];
   const structs = report.structureValuations || report.structure_valuations || [];
   const amenities = report.amenityValuations || report.amenity_valuations || [];
-  const photos = report.photos || [];
+  const rawPhotoGroups = report.photoGroups || report.photo_groups || [];
+  const flattenedGroupPhotos = Array.isArray(rawPhotoGroups)
+    ? rawPhotoGroups.flatMap((g) =>
+        (g.photos || []).map((p) => ({
+          ...p,
+          group_id: g.id,
+          group_note: p.group_note || g.note || '',
+        }))
+      )
+    : [];
+  const photos = (Array.isArray(report.photos) && report.photos.some((p) => p.photo || p.preview || p.url || p.image_url))
+    ? report.photos
+    : flattenedGroupPhotos;
   const verifiedDocuments = report.verifiedDocuments || report.verified_documents || [];
 
   // ─── Clean Black & White / Neutral Gray Professional Theme ────────────────
@@ -155,25 +168,10 @@ export function generateValuationPdf(report) {
   doc.setTextColor(55, 65, 81);
   doc.text('Engineers & Property Valuers', 17, 17.5);
 
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(6.2);
-  doc.setTextColor(...TEXT_DARK);
-  doc.text('APPROVED PANEL VALUER FOR:', 17, 22);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(5.7);
-  doc.setTextColor(55, 65, 81);
-  doc.text(
-    'Vistaar Financial Services Pvt. Ltd., Mas Financial Services Ltd.,\nTyger Home Finance Pvt. Ltd., Tyger Capital Pvt. Ltd.,\nMuthoot Fincorp Ltd., Cholamandalam Investment & Finance Co. Ltd.',
-    17, 25.3, { lineHeightFactor: 1.25 }
-  );
-
-  const engineerDisplayName = fmtVal(finalVal.valuer_name || inst.site_engineer_name, 'KGN ASSOCIATES ENGINEER');
-
   doc.setTextColor(...TEXT_DARK);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
-  doc.text(engineerDisplayName.toUpperCase(), 193, 13, { align: 'right' });
+  doc.text(bankName.toUpperCase(), 193, 13, { align: 'right' });
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(5.7);
@@ -565,9 +563,25 @@ export function generateValuationPdf(report) {
     ['6.', 'THE FAIR MARKET VALUE INDICATED IN THE REPORT IS AN OPINION OF THE VALUE PREVAILING ON THE DATE OF REPORT BASED ON MARKET FEEDBACK.'],
     ['7.', 'COMPLIANCE WITH STATUTORY REGULATIONS PERTAINING TO MORTGAGE OR PROPERTY LOANS IS THE RESPONSIBILITY OF THE LENDING INSTITUTION.'],
   ];
-  if (finalVal.valuer_remarks) {
-    remarksList.push(['8.', String(finalVal.valuer_remarks).toUpperCase()]);
-  }
+  const extraRemarksRaw = [
+    ...(Array.isArray(char.remarks_list) && char.remarks_list.length > 0 ? char.remarks_list : [char.others_remarks]),
+    photoRemarks.remarks,
+    ...(Array.isArray(photoRemarks.extra_remarks) ? photoRemarks.extra_remarks : []),
+    finalVal.valuer_remarks,
+  ];
+  const seenRemarks = new Set();
+  extraRemarksRaw
+    .flatMap((entry) => String(entry || '').split(/\r?\n/))
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .forEach((line) => {
+      const normalized = line.replace(/^\d+\.\s*/, '');
+      const key = normalized.toLowerCase();
+      if (!seenRemarks.has(key)) {
+        seenRemarks.add(key);
+        remarksList.push([`${remarksList.length + 1}.`, normalized.toUpperCase()]);
+      }
+    });
 
   autoTable(doc, {
     startY: Y,
@@ -637,8 +651,8 @@ export function generateValuationPdf(report) {
   // ═══════════════════════════════════════════════════════════════════════════
   // PAGE 4+: GEO-COORDINATES & PROPERTY PHOTOGRAPHS (3 per row)
   // ═══════════════════════════════════════════════════════════════════════════
-  if (photos && photos.length > 0 && photos.some((p) => p.photo || p.preview)) {
-    const validPhotos = photos.filter((p) => p.photo || p.preview);
+  if (photos && photos.length > 0 && photos.some((p) => p.photo || p.preview || p.url || p.image_url)) {
+    const validPhotos = photos.filter((p) => p.photo || p.preview || p.url || p.image_url);
     const colsPerRow = 3;
     const rowsPerPage = 3;
     const perPage = colsPerRow * rowsPerPage;
@@ -676,7 +690,7 @@ export function generateValuationPdf(report) {
         doc.roundedRect(x, y, cardW, cardH, 1.5, 1.5, 'FD');
 
         try {
-          let finalImage = p.photo || p.preview;
+          let finalImage = p.photo || p.preview || p.url || p.image_url;
           if (typeof finalImage === 'string' && finalImage.startsWith('/uploads/')) {
             const diskPath = path.join(process.cwd(), 'public', finalImage);
             if (fs.existsSync(diskPath)) {
@@ -686,7 +700,10 @@ export function generateValuationPdf(report) {
             }
           }
           if (finalImage && finalImage.startsWith('data:image')) {
-            doc.addImage(finalImage, 'JPEG', x + 2, y + 2, cardW - 4, 52);
+            const mimeMatch = finalImage.match(/^data:image\/([a-zA-Z0-9+.-]+);/i);
+            const rawFmt = (mimeMatch?.[1] || 'jpeg').toUpperCase();
+            const imgFmt = rawFmt === 'JPG' ? 'JPEG' : (['PNG', 'JPEG', 'WEBP'].includes(rawFmt) ? rawFmt : 'JPEG');
+            doc.addImage(finalImage, imgFmt, x + 2, y + 2, cardW - 4, 52);
           }
         } catch (_) {}
 

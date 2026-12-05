@@ -345,6 +345,49 @@ const PropertyValues = () => {
         if (data && !data.detail) {
           setReportStatus(data.status || 'draft');
           setAllowEmployeeEdit(Boolean(data.allow_employee_edit));
+
+          const normalizePhoto = (p, idx) => ({
+            ...emptyPhoto(),
+            ...p,
+            id: p?.id || (Date.now() + idx + Math.random()),
+            file: null,
+            preview: p?.preview || p?.photo || p?.url || p?.image_url || '',
+            description: p?.description || '',
+          });
+
+          const rawPhotos = Array.isArray(data.photos) ? data.photos : [];
+          const normalizedPhotos = rawPhotos.map(normalizePhoto);
+
+          const rawGroups = Array.isArray(data.photo_groups || data.photoGroups)
+            ? (data.photo_groups || data.photoGroups)
+            : [];
+          const rawNotes = Array.isArray(data.photo_graphs_notes) ? data.photo_graphs_notes : [];
+
+          let normalizedGroups = [];
+          if (rawGroups.length > 0) {
+            normalizedGroups = rawGroups.map((g, gIdx) => ({
+              id: g?.id || gIdx + 1,
+              note: g?.note ?? rawNotes[gIdx] ?? '',
+              photos: Array.isArray(g?.photos) && g.photos.length > 0
+                ? g.photos.map((p, pIdx) => normalizePhoto(p, gIdx * 100 + pIdx))
+                : [emptyPhoto()],
+            }));
+          } else if (normalizedPhotos.length > 0) {
+            const byGroup = new Map();
+            normalizedPhotos.forEach((p) => {
+              const gid = p.group_id || 1;
+              if (!byGroup.has(gid)) {
+                byGroup.set(gid, {
+                  id: gid,
+                  note: p.group_note || rawNotes[0] || data.photo_graphs_note || '',
+                  photos: [],
+                });
+              }
+              byGroup.get(gid).photos.push(p);
+            });
+            normalizedGroups = Array.from(byGroup.values());
+          }
+
           setFormData(prev => ({
             ...prev,
             institutionDetails:        data.institution_details        || data.institutionDetails        || prev.institutionDetails,
@@ -367,6 +410,12 @@ const PropertyValues = () => {
             perFloorStructureValuations: data.per_floor_structure_valuations || data.perFloorStructureValuations || prev.perFloorStructureValuations,
             selected_building_spec_card: data.selected_building_spec_card   || prev.selected_building_spec_card,
             amenityValuations:           data.amenity_valuations           || data.amenityValuations           || prev.amenityValuations,
+            ...(normalizedGroups.length > 0 ? { photoGroups: normalizedGroups } : {}),
+            ...(normalizedPhotos.length > 0 ? { photos: normalizedPhotos } : {}),
+            photo_graphs_notes:          rawNotes.length > 0 ? rawNotes : prev.photo_graphs_notes,
+            photo_graphs_note:           data.photo_graphs_note || rawNotes[0] || prev.photo_graphs_note,
+            photoRemarks:                data.photo_remarks || data.photoRemarks || prev.photoRemarks,
+            signatures:                  data.signatures || prev.signatures,
           }));
         }
       })
@@ -815,18 +864,40 @@ const PropertyValues = () => {
             amenity_value: parseNumber(row.amenity_value),
           })),
         photos: (formData.photos || []).map((p) => ({
+          id: p.id,
           description: p.description || '',
           latitude: roundCoord(p.latitude),
           longitude: roundCoord(p.longitude),
           locality: p.locality || '',
           region: p.region || '',
-          photo: p.preview || '',
+          bearing_degrees: p.bearing_degrees || '',
+          bearing_direction: p.bearing_direction || '',
+          captured_at: p.captured_at || '',
+          photo: p.preview || p.photo || '',
+          preview: p.preview || p.photo || '',
           group_id: p.group_id || 1,
           group_note: p.group_note || '',
         })),
-        photoGroups: formData.photoGroups || [],
+        photoGroups: (formData.photoGroups || []).map((g) => ({
+          id: g.id,
+          note: g.note || '',
+          photos: (g.photos || []).map((p) => ({
+            id: p.id,
+            description: p.description || '',
+            latitude: roundCoord(p.latitude),
+            longitude: roundCoord(p.longitude),
+            locality: p.locality || '',
+            region: p.region || '',
+            bearing_degrees: p.bearing_degrees || '',
+            bearing_direction: p.bearing_direction || '',
+            captured_at: p.captured_at || '',
+            photo: p.preview || p.photo || '',
+            preview: p.preview || p.photo || '',
+          })),
+        })),
         photo_graphs_notes: formData.photoGroups ? formData.photoGroups.map(g => g.note) : (formData.photo_graphs_notes || []),
         photo_graphs_note: formData.photoGroups?.[0]?.note || formData.photo_graphs_note || '',
+        photoRemarks: formData.photoRemarks || {},
         signatures: formData.signatures || {},
       };
 
@@ -6009,60 +6080,80 @@ const PhotoGroupSectionList = () => {
     const region = formData.propertyIdentification?.state || formData.propertyIdentification?.district || '';
     const captured_at = new Date().toISOString();
 
-    const entries = files.map((file, idx) => ({
-      id: Date.now() + idx + Math.random(),
-      file,
-      preview: URL.createObjectURL(file),
-      captured_at,
-      locality,
-      region,
-    }));
+    Promise.all(
+      files.map(
+        (file, idx) =>
+          new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onload = (ev) =>
+              resolve({
+                id: Date.now() + idx + Math.random(),
+                file,
+                preview: ev.target.result,
+                photo: ev.target.result,
+                captured_at,
+                locality,
+                region,
+              });
+            reader.onerror = () =>
+              resolve({
+                id: Date.now() + idx + Math.random(),
+                file,
+                preview: URL.createObjectURL(file),
+                captured_at,
+                locality,
+                region,
+              });
+            reader.readAsDataURL(file);
+          })
+      )
+    ).then((entries) => {
+      addPhotosToGroup(groupId, photoId, entries);
 
-    addPhotosToGroup(groupId, photoId, entries);
-
-    const applyGpsToEntries = (lat, lon, heading) => {
-      const bearing = heading != null && !Number.isNaN(heading) ? Math.round(heading) : '';
-      const gpsUpdates = {
-        latitude: roundCoord(lat),
-        longitude: roundCoord(lon),
-        bearing_degrees: bearing !== '' ? String(bearing) : '',
-        bearing_direction: bearing !== '' ? cardinalFromDegrees(bearing) : '',
-      };
-      setFormData(prev => {
-        const groups = prev.photoGroups || [];
-        const entryIds = new Set(entries.map(en => en.id));
-        const nextGroups = groups.map(g => {
-          if (g.id !== groupId) return g;
+      const applyGpsToEntries = (lat, lon, heading) => {
+        const bearing = heading != null && !Number.isNaN(heading) ? Math.round(heading) : '';
+        const gpsUpdates = {
+          latitude: roundCoord(lat),
+          longitude: roundCoord(lon),
+          bearing_degrees: bearing !== '' ? String(bearing) : '',
+          bearing_direction: bearing !== '' ? cardinalFromDegrees(bearing) : '',
+        };
+        setFormData(prev => {
+          const groups = prev.photoGroups || [];
+          const entryIds = new Set(entries.map(en => en.id));
+          const nextGroups = groups.map(g => {
+            if (g.id !== groupId) return g;
+            return {
+              ...g,
+              photos: (g.photos || []).map(p =>
+                (p.id === photoId || entryIds.has(p.id)) ? { ...p, ...gpsUpdates } : p
+              ),
+            };
+          });
           return {
-            ...g,
-            photos: (g.photos || []).map(p =>
-              (p.id === photoId || entryIds.has(p.id)) ? { ...p, ...gpsUpdates } : p
-            ),
+            ...prev,
+            photoGroups: nextGroups,
+            photos: nextGroups.flatMap(g => (g.photos || []).map(p => ({ ...p, group_id: g.id, group_note: g.note || '' }))),
           };
         });
-        return {
-          ...prev,
-          photoGroups: nextGroups,
-          photos: nextGroups.flatMap(g => (g.photos || []).map(p => ({ ...p, group_id: g.id, group_note: g.note || '' }))),
-        };
-      });
-    };
+      };
 
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => applyGpsToEntries(pos.coords.latitude, pos.coords.longitude, pos.coords.heading),
-        () => {
-          const lat = formData.locationDetails?.latitude || formData.locationDetails?.manual_latitude;
-          const lon = formData.locationDetails?.longitude || formData.locationDetails?.manual_longitude;
-          if (lat && lon) applyGpsToEntries(lat, lon, null);
-        },
-        { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
-      );
-    } else {
-      const lat = formData.locationDetails?.latitude || formData.locationDetails?.manual_latitude;
-      const lon = formData.locationDetails?.longitude || formData.locationDetails?.manual_longitude;
-      if (lat && lon) applyGpsToEntries(lat, lon, null);
-    }
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => applyGpsToEntries(pos.coords.latitude, pos.coords.longitude, pos.coords.heading),
+          () => {
+            const lat = formData.locationDetails?.latitude || formData.locationDetails?.manual_latitude;
+            const lon = formData.locationDetails?.longitude || formData.locationDetails?.manual_longitude;
+            if (lat && lon) applyGpsToEntries(lat, lon, null);
+          },
+          { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
+        );
+      } else {
+        const lat = formData.locationDetails?.latitude || formData.locationDetails?.manual_latitude;
+        const lon = formData.locationDetails?.longitude || formData.locationDetails?.manual_longitude;
+        if (lat && lon) applyGpsToEntries(lat, lon, null);
+      }
+    });
   };
 
   const handleDesc = (groupId, photoId, value) => {
