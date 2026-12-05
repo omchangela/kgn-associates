@@ -233,6 +233,7 @@ export const initialFormData = {
     vertical_deviation: '',
     structure_confirming_to_safety: true,
     others_remarks: '',
+    remarks_list: [''],
   },
   ndmaParameters: {
     nature_of_building: '',

@@ -175,7 +175,7 @@ const PropertyValues = () => {
       options: [
         { key: 'characteristics', label: 'Property Characteristics' },
         { key: 'ndma', label: 'NDMA Parameters' },
-        { key: 'remarks', label: 'Others Remarks' },
+        { key: 'remarks', label: 'Remarks' },
       ],
     },
   ];
@@ -1923,11 +1923,99 @@ const PropertyValues = () => {
                           </>
                         )}
 
-                        {tabConfig.tab9.remarks && (
-                          <div style={{ marginTop: (tabConfig.tab9.characteristics || tabConfig.tab9.ndma) ? '20px' : 0 }}>
-                            <TextAreaField label="Others Remarks" section="propertyCharacteristics" field="others_remarks" placeholder="Enter any other remarks" rows={3} />
-                          </div>
-                        )}
+                        {tabConfig.tab9.remarks && (() => {
+                          const pc = formData.propertyCharacteristics || {};
+                          const remarksList = Array.isArray(pc.remarks_list) && pc.remarks_list.length > 0
+                            ? pc.remarks_list
+                            : [pc.others_remarks || ''];
+
+                          const updateRemarksList = (nextList) => {
+                            const joined = nextList.map((r) => String(r || '').trim()).filter(Boolean).join('\n');
+                            setFormData((prev) => ({
+                              ...prev,
+                              propertyCharacteristics: {
+                                ...prev.propertyCharacteristics,
+                                remarks_list: nextList,
+                                others_remarks: joined,
+                              },
+                            }));
+                          };
+
+                          return (
+                            <div style={{ marginTop: (tabConfig.tab9.characteristics || tabConfig.tab9.ndma) ? '22px' : 0 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px', gap: '10px' }}>
+                                <label className={styles.label} style={{ margin: 0, fontSize: '0.98rem', fontWeight: 700 }}>
+                                  Remarks
+                                </label>
+                                <button
+                                  type="button"
+                                  onClick={() => updateRemarksList([...remarksList, ''])}
+                                  title="Add important or conditional remark"
+                                  style={{
+                                    width: '32px',
+                                    height: '32px',
+                                    borderRadius: '50%',
+                                    background: 'var(--gradient-gold, linear-gradient(135deg, #C9A84C 0%, #E0C77D 100%))',
+                                    color: '#1a1a1a',
+                                    border: 'none',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    cursor: 'pointer',
+                                    boxShadow: '0 2px 8px rgba(201, 168, 76, 0.35)',
+                                    flexShrink: 0,
+                                  }}
+                                >
+                                  <Plus size={18} strokeWidth={2.5} />
+                                </button>
+                              </div>
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                                {remarksList.map((remarkText, rIdx) => (
+                                  <div key={rIdx} style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                    {remarksList.length > 1 && (
+                                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                                        <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--primary-gold, #B8860B)' }}>
+                                          Remark #{rIdx + 1}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={() => updateRemarksList(remarksList.filter((_, i) => i !== rIdx))}
+                                          style={{
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: '4px',
+                                            padding: '3px 8px',
+                                            borderRadius: '6px',
+                                            border: '1px solid rgba(239, 68, 68, 0.35)',
+                                            background: 'rgba(239, 68, 68, 0.08)',
+                                            color: '#ef4444',
+                                            fontSize: '0.75rem',
+                                            fontWeight: 600,
+                                            cursor: 'pointer',
+                                          }}
+                                        >
+                                          <Trash2 size={12} />
+                                          <span>Remove</span>
+                                        </button>
+                                      </div>
+                                    )}
+                                    <textarea
+                                      className={styles.textarea}
+                                      rows={3}
+                                      placeholder={rIdx === 0 ? 'Enter any important or conditional remarks...' : `Enter remark #${rIdx + 1}...`}
+                                      value={remarkText}
+                                      onChange={(e) => {
+                                        const next = remarksList.map((item, i) => (i === rIdx ? e.target.value : item));
+                                        updateRemarksList(next);
+                                      }}
+                                      style={{ width: '100%' }}
+                                    />
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })()}
                       </div>
                     )}
 
