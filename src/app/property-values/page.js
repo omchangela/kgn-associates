@@ -548,6 +548,40 @@ const PropertyValues = () => {
     });
   };
 
+  const addPhotosToGroup = (groupId, targetPhotoId, entries) => {
+    if (!entries || entries.length === 0) return;
+    setFormData(prev => {
+      const currentGroups = getPhotoGroups(prev);
+      const nextGroups = currentGroups.map(g => {
+        if (g.id !== groupId) return g;
+        const existing = [...(g.photos || [])];
+        if (targetPhotoId != null) {
+          const idx = existing.findIndex(p => p.id === targetPhotoId);
+          if (idx !== -1) {
+            existing[idx] = { ...existing[idx], ...entries[0] };
+            const extra = entries.slice(1).map(entry => ({ ...emptyPhoto(), ...entry }));
+            existing.splice(idx + 1, 0, ...extra);
+            return { ...g, photos: existing };
+          }
+        }
+        // Bulk upload from header button: fill empty unused slots first, append rest
+        const remaining = [...entries];
+        const filled = existing.map(p => {
+          if (!p.file && !p.preview && remaining.length > 0) {
+            return { ...p, ...remaining.shift() };
+          }
+          return p;
+        });
+        const extra = remaining.map(entry => ({ ...emptyPhoto(), ...entry }));
+        return { ...g, photos: [...filled, ...extra] };
+      });
+      return {
+        ...prev,
+        ...syncPhotoState(nextGroups),
+      };
+    });
+  };
+
   const removePhotoFromGroup = (groupId, photoId) => {
     setFormData(prev => {
       const currentGroups = getPhotoGroups(prev);
@@ -868,6 +902,7 @@ const PropertyValues = () => {
     removePhotoGroup,
     updatePhotoGroupNote,
     addPhotoToGroup,
+    addPhotosToGroup,
     removePhotoFromGroup,
     updatePhotoInGroup,
     tabConfig,
@@ -2041,18 +2076,102 @@ const PropertyValues = () => {
                     </div>
 
                     {/* Remarks */}
-                    <div className={styles.card}>
-                      <h2 className={styles.sectionHeading}>Remarks</h2>
-                      <TextOrImageField
-                        label=""
-                        textField="remarks"
-                        imageField="remarks_image"
-                        placeholder="Enter remarks here..."
-                        isTextarea
-                        rows={4}
-                        sectionOverride="photoRemarks"
-                      />
-                    </div>
+                    {(() => {
+                      const pr = formData.photoRemarks || {};
+                      const extraRemarks = Array.isArray(pr.extra_remarks) ? pr.extra_remarks : [];
+
+                      const updateExtraRemarks = (nextList) => {
+                        setFormData((prev) => ({
+                          ...prev,
+                          photoRemarks: {
+                            ...prev.photoRemarks,
+                            extra_remarks: nextList,
+                          },
+                        }));
+                      };
+
+                      return (
+                        <div className={styles.card}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px', gap: '10px' }}>
+                            <h2 className={styles.sectionHeading} style={{ margin: 0 }}>Remarks</h2>
+                            <button
+                              type="button"
+                              onClick={() => updateExtraRemarks([...extraRemarks, ''])}
+                              title="Add important or conditional remark"
+                              style={{
+                                width: '34px',
+                                height: '34px',
+                                borderRadius: '50%',
+                                background: 'var(--gradient-gold, linear-gradient(135deg, #C9A84C 0%, #E0C77D 100%))',
+                                color: '#1a1a1a',
+                                border: 'none',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                cursor: 'pointer',
+                                boxShadow: '0 2px 8px rgba(201, 168, 76, 0.35)',
+                                flexShrink: 0,
+                              }}
+                            >
+                              <Plus size={18} strokeWidth={2.5} />
+                            </button>
+                          </div>
+                          <TextOrImageField
+                            label=""
+                            textField="remarks"
+                            imageField="remarks_image"
+                            placeholder="Enter remarks here..."
+                            isTextarea
+                            rows={4}
+                            sectionOverride="photoRemarks"
+                          />
+                          {extraRemarks.length > 0 && (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '14px' }}>
+                              {extraRemarks.map((remarkText, rIdx) => (
+                                <div key={rIdx} style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                                    <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--primary-gold, #B8860B)' }}>
+                                      Additional / Conditional Remark #{rIdx + 2}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => updateExtraRemarks(extraRemarks.filter((_, i) => i !== rIdx))}
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '4px',
+                                        padding: '3px 8px',
+                                        borderRadius: '6px',
+                                        border: '1px solid rgba(239, 68, 68, 0.35)',
+                                        background: 'rgba(239, 68, 68, 0.08)',
+                                        color: '#ef4444',
+                                        fontSize: '0.75rem',
+                                        fontWeight: 600,
+                                        cursor: 'pointer',
+                                      }}
+                                    >
+                                      <Trash2 size={12} />
+                                      <span>Remove</span>
+                                    </button>
+                                  </div>
+                                  <textarea
+                                    className={styles.textarea}
+                                    rows={3}
+                                    placeholder="Enter important or conditional remark..."
+                                    value={remarkText}
+                                    onChange={(e) => {
+                                      const next = extraRemarks.map((item, i) => (i === rIdx ? e.target.value : item));
+                                      updateExtraRemarks(next);
+                                    }}
+                                    style={{ width: '100%' }}
+                                  />
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     {/* Signatures */}
                     <div className={styles.card}>
@@ -2142,7 +2261,7 @@ const PropertyValues = () => {
 
 /* Dual-mode field: Text typing OR Picture upload */
 const TextOrImageField = ({ label, textField, imageField, placeholder, isTextarea = false, rows = 4, sectionOverride }) => {
-  const { formData, updateField } = useFormContext();
+  const { formData, setFormData, updateField } = useFormContext();
   const [mode, setMode] = useState('text'); // 'text' | 'picture'
   const fileInputRef = React.useRef(null);
 
@@ -2150,15 +2269,43 @@ const TextOrImageField = ({ label, textField, imageField, placeholder, isTextare
 
   const textValue = formData[section]?.[textField] ?? '';
   const imageValue = formData[section]?.[imageField] ?? '';
+  const imagesListKey = `${imageField}s`;
+  const imagesList = Array.isArray(formData[section]?.[imagesListKey])
+    ? formData[section][imagesListKey]
+    : (imageValue ? [imageValue] : []);
+
+  const updateImagesList = (nextList) => {
+    setFormData((prev) => ({
+      ...prev,
+      [section]: {
+        ...prev[section],
+        [imagesListKey]: nextList,
+        [imageField]: nextList[0] || '',
+      },
+    }));
+  };
 
   const handleImageUpload = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      updateField(section, imageField, ev.target.result);
-    };
-    reader.readAsDataURL(file);
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (!files.length) return;
+
+    Promise.all(
+      files.map(
+        (file) =>
+          new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onload = (ev) => resolve(ev.target.result);
+            reader.onerror = () => resolve(null);
+            reader.readAsDataURL(file);
+          })
+      )
+    ).then((results) => {
+      const valid = results.filter(Boolean);
+      if (valid.length > 0) {
+        updateImagesList([...imagesList, ...valid]);
+      }
+    });
   };
 
   const tabStyle = (active) => ({
@@ -2228,21 +2375,25 @@ const TextOrImageField = ({ label, textField, imageField, placeholder, isTextare
       {/* Picture mode */}
       {mode === 'picture' && (
         <div>
-          {imageValue ? (
-            <div style={{ position: 'relative', display: 'inline-block', maxWidth: '100%' }}>
-              <img
-                src={imageValue}
-                alt={label || 'Uploaded Image'}
-                style={{ maxWidth: '100%', maxHeight: '220px', borderRadius: '8px', border: '1px solid var(--border-color)', objectFit: 'contain', display: 'block' }}
-              />
-              <button
-                type="button"
-                onClick={() => updateField(section, imageField, '')}
-                title="Remove image"
-                style={{ position: 'absolute', top: '6px', right: '6px', width: '26px', height: '26px', borderRadius: '50%', background: 'rgba(239,68,68,0.85)', border: 'none', color: '#fff', cursor: 'pointer', fontWeight: 700, fontSize: '0.9rem', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-              >
-                ×
-              </button>
+          {imagesList.length > 0 ? (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
+              {imagesList.map((imgSrc, imgIdx) => (
+                <div key={imgIdx} style={{ position: 'relative', display: 'inline-block', maxWidth: '100%' }}>
+                  <img
+                    src={imgSrc}
+                    alt={`${label || 'Uploaded Image'} ${imgIdx + 1}`}
+                    style={{ maxWidth: '220px', maxHeight: '220px', borderRadius: '8px', border: '1px solid var(--border-color)', objectFit: 'contain', display: 'block' }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => updateImagesList(imagesList.filter((_, i) => i !== imgIdx))}
+                    title="Remove image"
+                    style={{ position: 'absolute', top: '6px', right: '6px', width: '26px', height: '26px', borderRadius: '50%', background: 'rgba(239,68,68,0.85)', border: 'none', color: '#fff', cursor: 'pointer', fontWeight: 700, fontSize: '0.9rem', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
             </div>
           ) : (
             <div
@@ -2252,24 +2403,25 @@ const TextOrImageField = ({ label, textField, imageField, placeholder, isTextare
               onMouseLeave={(e) => e.currentTarget.style.borderColor = 'rgba(201,168,76,0.5)'}
             >
               <div style={{ fontSize: '2rem', marginBottom: '8px' }}>📷</div>
-              <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', margin: 0 }}>Click to upload image</p>
-              <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: '4px 0 0' }}>PNG, JPG, WEBP supported</p>
+              <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', margin: 0 }}>Click to upload image(s)</p>
+              <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: '4px 0 0' }}>Select one or multiple (PNG, JPG, WEBP)</p>
             </div>
           )}
           <input
             ref={fileInputRef}
             type="file"
             accept="image/*"
+            multiple
             style={{ display: 'none' }}
             onChange={handleImageUpload}
           />
-          {imageValue && (
+          {imagesList.length > 0 && (
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              style={{ marginTop: '8px', fontSize: '0.8rem', color: 'var(--primary-gold,#C9A84C)', background: 'none', border: 'none', cursor: 'pointer', textDecoration: 'underline' }}
+              style={{ marginTop: '10px', fontSize: '0.82rem', fontWeight: 600, color: 'var(--primary-gold,#C9A84C)', background: 'rgba(201,168,76,0.1)', border: '1px solid rgba(201,168,76,0.4)', borderRadius: '6px', padding: '6px 12px', cursor: 'pointer' }}
             >
-              Replace image
+              + Add More Pictures
             </button>
           )}
         </div>
@@ -2280,7 +2432,7 @@ const TextOrImageField = ({ label, textField, imageField, placeholder, isTextare
 
 /* Engineer Details section with per-field Text / Picture toggle */
 const EngineerDetailsFields = () => {
-  const { formData, updateField } = useFormContext();
+  const { formData, setFormData, updateField } = useFormContext();
 
   // ---- Engineer Photo upload handler ----
   const engineerPhotoRef = useRef(null);
@@ -2404,7 +2556,7 @@ const EngineerDetailsFields = () => {
 };
 
 const InputGroup = ({ label, placeholder, isDate, fullWidth, type = "text", section, field }) => {
-  const { formData, updateField } = useFormContext();
+  const { formData, setFormData, updateField } = useFormContext();
   const [internalVal, setInternalVal] = useState('');
   const hasBinding = Boolean(section && field);
   const value = hasBinding ? (formData[section]?.[field] ?? '') : internalVal;
@@ -2432,7 +2584,7 @@ const InputGroup = ({ label, placeholder, isDate, fullWidth, type = "text", sect
 };
 
 const SelectField = ({ label, section, field, options, fullWidth }) => {
-  const { formData, updateField } = useFormContext();
+  const { formData, setFormData, updateField } = useFormContext();
   const rawValue = formData[section]?.[field] ?? '';
   let matchedOpt = options.find((opt) => String(opt.value).toLowerCase() === String(rawValue).toLowerCase());
 
@@ -2467,7 +2619,7 @@ const SelectField = ({ label, section, field, options, fullWidth }) => {
 };
 
 const TextAreaField = ({ label, section, field, placeholder, rows = 4 }) => {
-  const { formData, updateField } = useFormContext();
+  const { formData, setFormData, updateField } = useFormContext();
   const value = formData[section]?.[field] ?? '';
 
   return (
@@ -2485,7 +2637,7 @@ const TextAreaField = ({ label, section, field, placeholder, rows = 4 }) => {
 };
 
 const Radio = ({ label, name, value, section, field }) => {
-  const { formData, updateField } = useFormContext();
+  const { formData, setFormData, updateField } = useFormContext();
   const checked = formData[section]?.[field] === value;
 
   return (
@@ -2503,7 +2655,7 @@ const Radio = ({ label, name, value, section, field }) => {
 };
 
 const RadioYesNo = ({ label, section, field }) => {
-  const { formData, updateField } = useFormContext();
+  const { formData, setFormData, updateField } = useFormContext();
   const isYes = Boolean(formData[section]?.[field]);
 
   return (
@@ -5572,8 +5724,8 @@ const FinalValuationAutoFields = () => {
   // ── Resolve amenities total ───────────────────────────────────────────────
   const getAmenitiesTotal = () =>
     (formData.amenityValuations || [])
-      .filter(a => a.amenity_name?.trim())
-      .reduce((s, a) => s + (parseFloat(a.total_value) || 0), 0);
+      .filter(a => a.amenity_name?.trim() || a.amenity_value || a.total_value)
+      .reduce((s, a) => s + (parseFloat(String(a.amenity_value ?? a.total_value ?? '').replace(/,/g, '')) || 0), 0);
 
   // ── Compute values ────────────────────────────────────────────────────────
   const landMarket      = getLandMarket();
@@ -5709,7 +5861,7 @@ const FinalValueChartTable = () => {
 
   // ── Amenities ────────────────────────────────────────────────────────────────
   const amenities = (formData.amenityValuations || []).filter(
-    a => a.amenity_name?.trim() !== ''
+    a => a.amenity_name?.trim() !== '' || a.amenity_value || a.total_value
   );
 
   // ── Compute totals ────────────────────────────────────────────────────────
@@ -5717,7 +5869,7 @@ const FinalValueChartTable = () => {
 
   const landNum      = toNum(landMarket);
   const structureNum = toNum(structureMarket);
-  const totalAmenities = amenities.reduce((s, a) => s + toNum(a.total_value), 0);
+  const totalAmenities = amenities.reduce((s, a) => s + toNum(a.amenity_value ?? a.total_value), 0);
 
   const totalValue    = landNum + structureNum + totalAmenities;
   const realisedValue = totalValue > 0 ? Math.round(totalValue * 0.9) : 0;
@@ -5817,8 +5969,10 @@ const PhotoGroupSectionList = () => {
     removePhotoGroup,
     updatePhotoGroupNote,
     addPhotoToGroup,
+    addPhotosToGroup,
     removePhotoFromGroup,
     updatePhotoInGroup,
+    setFormData,
   } = useFormContext();
 
   const photoGroups = (formData.photoGroups && formData.photoGroups.length > 0)
@@ -5847,76 +6001,67 @@ const PhotoGroupSectionList = () => {
   };
 
   const handleFile = (groupId, photoId, e) => {
-    const files = Array.from(e.target.files);
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
     if (!files.length) return;
 
     const locality = formData.propertyIdentification?.locality_name || '';
     const region = formData.propertyIdentification?.state || formData.propertyIdentification?.district || '';
     const captured_at = new Date().toISOString();
 
-    const applyCoords = (targetGroupId, targetPhotoId, lat, lon, heading) => {
+    const entries = files.map((file, idx) => ({
+      id: Date.now() + idx + Math.random(),
+      file,
+      preview: URL.createObjectURL(file),
+      captured_at,
+      locality,
+      region,
+    }));
+
+    addPhotosToGroup(groupId, photoId, entries);
+
+    const applyGpsToEntries = (lat, lon, heading) => {
       const bearing = heading != null && !Number.isNaN(heading) ? Math.round(heading) : '';
-      updatePhotoInGroup(targetGroupId, targetPhotoId, {
+      const gpsUpdates = {
         latitude: roundCoord(lat),
         longitude: roundCoord(lon),
         bearing_degrees: bearing !== '' ? String(bearing) : '',
         bearing_direction: bearing !== '' ? cardinalFromDegrees(bearing) : '',
-      });
-    };
-
-    const getCoords = (targetGroupId, targetPhotoId) => {
-      if (navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(
-          (pos) => applyCoords(targetGroupId, targetPhotoId, pos.coords.latitude, pos.coords.longitude, pos.coords.heading),
-          () => {
-            const lat = formData.locationDetails?.latitude || formData.locationDetails?.manual_latitude;
-            const lon = formData.locationDetails?.longitude || formData.locationDetails?.manual_longitude;
-            if (lat && lon) applyCoords(targetGroupId, targetPhotoId, lat, lon, null);
-          },
-          { enableHighAccuracy: true, timeout: 10000 }
-        );
-      } else {
-        const lat = formData.locationDetails?.latitude || formData.locationDetails?.manual_latitude;
-        const lon = formData.locationDetails?.longitude || formData.locationDetails?.manual_longitude;
-        if (lat && lon) applyCoords(targetGroupId, targetPhotoId, lat, lon, null);
-      }
-    };
-
-    // First file goes into the existing slot
-    const firstFile = files[0];
-    const preview0 = URL.createObjectURL(firstFile);
-    updatePhotoInGroup(groupId, photoId, { file: firstFile, preview: preview0, captured_at, locality, region });
-    getCoords(groupId, photoId);
-
-    // Remaining files: add new slots and fill them
-    if (files.length > 1) {
+      };
       setFormData(prev => {
         const groups = prev.photoGroups || [];
-        const updatedGroups = groups.map(g => {
+        const entryIds = new Set(entries.map(en => en.id));
+        const nextGroups = groups.map(g => {
           if (g.id !== groupId) return g;
-          const newPhotos = files.slice(1).map(file => ({
-            ...emptyPhoto(),
-            file,
-            preview: URL.createObjectURL(file),
-            captured_at,
-            locality,
-            region,
-          }));
-          return { ...g, photos: [...(g.photos || []), ...newPhotos] };
+          return {
+            ...g,
+            photos: (g.photos || []).map(p =>
+              (p.id === photoId || entryIds.has(p.id)) ? { ...p, ...gpsUpdates } : p
+            ),
+          };
         });
-        return { ...prev, photoGroups: updatedGroups };
+        return {
+          ...prev,
+          photoGroups: nextGroups,
+          photos: nextGroups.flatMap(g => (g.photos || []).map(p => ({ ...p, group_id: g.id, group_note: g.note || '' }))),
+        };
       });
+    };
 
-      // Apply GPS to the new slots after state settles
-      setTimeout(() => {
-        setFormData(prev => {
-          const group = (prev.photoGroups || []).find(g => g.id === groupId);
-          if (!group) return prev;
-          const newSlots = group.photos.slice(-(files.length - 1));
-          newSlots.forEach(p => getCoords(groupId, p.id));
-          return prev;
-        });
-      }, 100);
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => applyGpsToEntries(pos.coords.latitude, pos.coords.longitude, pos.coords.heading),
+        () => {
+          const lat = formData.locationDetails?.latitude || formData.locationDetails?.manual_latitude;
+          const lon = formData.locationDetails?.longitude || formData.locationDetails?.manual_longitude;
+          if (lat && lon) applyGpsToEntries(lat, lon, null);
+        },
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
+      );
+    } else {
+      const lat = formData.locationDetails?.latitude || formData.locationDetails?.manual_latitude;
+      const lon = formData.locationDetails?.longitude || formData.locationDetails?.manual_longitude;
+      if (lat && lon) applyGpsToEntries(lat, lon, null);
     }
   };
 
@@ -6018,31 +6163,59 @@ const PhotoGroupSectionList = () => {
                   <h2 className={styles.sectionHeading} style={{ margin: 0 }}>Photos</h2>
                   <p className={styles.subHeading} style={{ margin: '4px 0 0 0' }}>Upload photos and add a description for each picture. You can select multiple photos at once.</p>
                 </div>
-                {/* Internal + button: adds another photo to this group */}
-                <button
-                  type="button"
-                  onClick={() => addPhotoToGroup(group.id)}
-                  title="Add another Photo to this section"
-                  style={{
-                    width: '38px',
-                    height: '38px',
-                    borderRadius: '50%',
-                    background: 'var(--gradient-gold, linear-gradient(135deg,#C9A84C 0%,#E0C77D 100%))',
-                    color: '#1a1a1a',
-                    border: 'none',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    cursor: 'pointer',
-                    boxShadow: '0 2px 10px rgba(201,168,76,0.35)',
-                    flexShrink: 0,
-                    transition: 'transform 0.15s ease',
-                  }}
-                  onMouseEnter={(e) => (e.currentTarget.style.transform = 'scale(1.08)')}
-                  onMouseLeave={(e) => (e.currentTarget.style.transform = 'scale(1)')}
-                >
-                  <Plus size={22} strokeWidth={2.5} />
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                  <label
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      padding: '8px 14px',
+                      borderRadius: '8px',
+                      background: 'rgba(201, 168, 76, 0.14)',
+                      border: '1px solid rgba(201, 168, 76, 0.45)',
+                      color: 'var(--primary-gold, #B8860B)',
+                      fontSize: '0.84rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                    }}
+                    title="Select and upload multiple photos at once"
+                  >
+                    <span>📷 Upload Multiple Photos</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={(e) => handleFile(group.id, null, e)}
+                      style={{ display: 'none' }}
+                    />
+                  </label>
+                  {/* Internal + button: adds another photo to this group */}
+                  <button
+                    type="button"
+                    onClick={() => addPhotoToGroup(group.id)}
+                    title="Add another Photo to this section"
+                    style={{
+                      width: '38px',
+                      height: '38px',
+                      borderRadius: '50%',
+                      background: 'var(--gradient-gold, linear-gradient(135deg,#C9A84C 0%,#E0C77D 100%))',
+                      color: '#1a1a1a',
+                      border: 'none',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                      boxShadow: '0 2px 10px rgba(201,168,76,0.35)',
+                      flexShrink: 0,
+                      transition: 'transform 0.15s ease',
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.transform = 'scale(1.08)')}
+                    onMouseLeave={(e) => (e.currentTarget.style.transform = 'scale(1)')}
+                  >
+                    <Plus size={22} strokeWidth={2.5} />
+                  </button>
+                </div>
               </div>
 
               {/* Photos upload rows for this group */}
@@ -6176,38 +6349,52 @@ const DrawingCanvas = () => {
   };
 
   const handlePictureUpload = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-        const ctx = canvas.getContext('2d');
-
-        // Clear canvas before drawing image
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-        // Scale to fit canvas preserving aspect ratio
-        const hRatio = canvas.width / img.width;
-        const vRatio = canvas.height / img.height;
-        const ratio = Math.min(hRatio, vRatio);
-
-        const drawWidth = img.width * ratio;
-        const drawHeight = img.height * ratio;
-        const x = (canvas.width - drawWidth) / 2;
-        const y = (canvas.height - drawHeight) / 2;
-
-        ctx.drawImage(img, x, y, drawWidth, drawHeight);
-        setHasImage(true);
-      };
-      img.src = event.target.result;
-    };
-    reader.readAsDataURL(file);
-
+    const files = Array.from(e.target.files || []);
     e.target.value = '';
+    if (!files.length) return;
+
+    Promise.all(
+      files.map(
+        (file) =>
+          new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onload = (event) => {
+              const img = new Image();
+              img.onload = () => resolve(img);
+              img.onerror = () => resolve(null);
+              img.src = event.target.result;
+            };
+            reader.onerror = () => resolve(null);
+            reader.readAsDataURL(file);
+          })
+      )
+    ).then((loadedImages) => {
+      const imgs = loadedImages.filter(Boolean);
+      const canvas = canvasRef.current;
+      if (!canvas || !imgs.length) return;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const cols = imgs.length === 1 ? 1 : Math.ceil(Math.sqrt(imgs.length));
+      const rows = Math.ceil(imgs.length / cols);
+      const cellW = canvas.width / cols;
+      const cellH = canvas.height / rows;
+      const pad = imgs.length > 1 ? 6 : 0;
+
+      imgs.forEach((img, idx) => {
+        const col = idx % cols;
+        const row = Math.floor(idx / cols);
+        const availW = cellW - pad * 2;
+        const availH = cellH - pad * 2;
+        const ratio = Math.min(availW / img.width, availH / img.height);
+        const drawW = img.width * ratio;
+        const drawH = img.height * ratio;
+        const x = col * cellW + (cellW - drawW) / 2;
+        const y = row * cellH + (cellH - drawH) / 2;
+        ctx.drawImage(img, x, y, drawW, drawH);
+      });
+      setHasImage(true);
+    });
   };
 
   return (
@@ -6254,14 +6441,15 @@ const DrawingCanvas = () => {
           onMouseLeave={(e) => {
             e.currentTarget.style.background = 'rgba(201, 168, 76, 0.15)';
           }}
-          title="Upload a picture to draw over or display on the canvas"
+          title="Upload one or multiple pictures to draw over or display on the canvas"
         >
-          <Upload size={14} /> Upload Picture
+          <Upload size={14} /> Upload Picture(s)
         </button>
         <input
           ref={fileInputRef}
           type="file"
           accept="image/*"
+          multiple
           style={{ display: 'none' }}
           onChange={handlePictureUpload}
         />
@@ -6290,7 +6478,7 @@ const DrawingCanvas = () => {
 
 /* Signature field with draw pad and picture upload */
 const SignatureField = ({ label, section = 'signatures', field }) => {
-  const { formData, updateField } = useFormContext();
+  const { formData, setFormData, updateField } = useFormContext();
   const existingVal = (section && field && formData?.[section]?.[field]) || '';
   const canvasRef = useRef(null);
   const fileInputRef = useRef(null);
