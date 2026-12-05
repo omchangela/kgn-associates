@@ -2744,14 +2744,22 @@ const MeasurementMatchingCard = ({
     normalized.east = firstCard.east;
     normalized.west = firstCard.west;
 
-    setFormData((prev) => ({
-      ...prev,
-      technicalDetails: {
+    setFormData((prev) => {
+      const nextTech = {
         ...prev.technicalDetails,
         apartment_case_note: firstCard.apartment_case_note || prev.technicalDetails?.apartment_case_note || '',
         [sectionKey]: normalized,
-      },
-    }));
+      };
+      // Clear manual total overrides when card measurements change so auto-sum reflects
+      ['total_land_extent_actual', 'total_land_extent_documents', 'total_land_extent_plan',
+       'total_building_area_actual', 'total_building_area_documents', 'total_building_area_plan'].forEach((k) => {
+        delete nextTech[k];
+      });
+      return {
+        ...prev,
+        technicalDetails: nextTech,
+      };
+    });
   };
 
   const isBuilding = sectionKey === 'buildingMeasurements' || showBuildingSpecs;
@@ -3253,16 +3261,16 @@ const MeasurementMatchingCard = ({
                   <div key={fk} style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                     <label style={{ fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary, #64748b)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                       {label}
-                      <span style={{ fontSize: '0.72rem', padding: '1px 6px', borderRadius: '8px', background: 'rgba(184,134,11,0.1)', color: 'var(--primary-gold, #B8860B)', border: '1px solid rgba(184,134,11,0.2)', fontWeight: 600 }}>Auto</span>
+                      <span style={{ fontSize: '0.72rem', padding: '1px 6px', borderRadius: '8px', background: 'rgba(184,134,11,0.1)', color: 'var(--primary-gold, #B8860B)', border: '1px solid rgba(184,134,11,0.2)', fontWeight: 600 }}>Auto / Manual</span>
                     </label>
                     <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                       <input
                         type="text"
-                        placeholder="Auto-calculated"
+                        placeholder="Auto or enter manually"
                         className={styles.inputField}
-                        style={{ width: '100%', paddingRight: '44px', borderColor: 'rgba(184,134,11,0.3)', background: 'rgba(184,134,11,0.04)', cursor: 'default' }}
+                        style={{ width: '100%', paddingRight: '44px', borderColor: 'rgba(184,134,11,0.3)', background: 'rgba(184,134,11,0.04)' }}
                         value={card[fk] ?? (isBuilding ? card[fk.replace('building_area_', 'land_extent_')] : '') ?? ''}
-                        readOnly
+                        onChange={(e) => updateCardField(cardIdx, fk, e.target.value)}
                       />
                       <span style={{ position: 'absolute', right: '12px', fontSize: '0.78rem', color: 'var(--primary-gold, #B8860B)', pointerEvents: 'none', fontWeight: 600 }}>
                         sqft
@@ -3507,7 +3515,7 @@ const MeasurementMatchingCard = ({
             {finalExtentTitle}
           </span>
           <span style={{ fontSize: '0.72rem', fontWeight: 600, padding: '2px 8px', borderRadius: '9999px', background: 'rgba(184,134,11,0.12)', color: 'var(--primary-gold, #B8860B)', border: '1px solid rgba(184,134,11,0.25)' }}>
-            Auto
+            Auto / Manual
           </span>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
@@ -3520,7 +3528,10 @@ const MeasurementMatchingCard = ({
               const v = parseFloat(c[srcKey] || '') || 0;
               return sum + v;
             }, 0);
-            const displayVal = total > 0 ? total.toFixed(2) : '';
+            const autoDisplayVal = total > 0 ? total.toFixed(2) : '';
+            const overrideKey = `total_${srcKey}`;
+            const overrideVal = formData.technicalDetails?.[overrideKey];
+            const displayVal = overrideVal !== undefined && overrideVal !== null ? overrideVal : autoDisplayVal;
             return (
               <div key={srcKey} style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                 <label style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-primary)', fontFamily: 'var(--font-heading)' }}>
@@ -3529,11 +3540,20 @@ const MeasurementMatchingCard = ({
                 <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                   <input
                     type="text"
-                    placeholder="Auto-calculated"
+                    placeholder="Auto or enter manually"
                     className={styles.inputField}
-                    style={{ width: '100%', paddingRight: '48px', borderColor: 'rgba(184,134,11,0.4)', fontWeight: 600, fontSize: '1rem', background: 'rgba(184,134,11,0.04)', cursor: 'default' }}
+                    style={{ width: '100%', paddingRight: '48px', borderColor: 'rgba(184,134,11,0.4)', fontWeight: 600, fontSize: '1rem', background: 'rgba(184,134,11,0.04)' }}
                     value={displayVal}
-                    readOnly
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setFormData((prev) => ({
+                        ...prev,
+                        technicalDetails: {
+                          ...prev.technicalDetails,
+                          [overrideKey]: val,
+                        },
+                      }));
+                    }}
                   />
                   <span style={{ position: 'absolute', right: '12px', fontSize: '0.78rem', color: 'var(--primary-gold, #B8860B)', pointerEvents: 'none', fontWeight: 700 }}>
                     sqft
@@ -4488,8 +4508,7 @@ const LandExtentTable = ({ isGuideline = false, showSelectionOption = true }) =>
                       placeholder="Sq Ft"
                       value={row.land_extent_sqft || ''}
                       onChange={(e) => handleLandChange(idx, 'land_extent_sqft', e.target.value)}
-                      readOnly={isFinal && Boolean(technicalFinalExtent)}
-                      title={isFinal && technicalFinalExtent ? 'Reflected from Final Land Extent in Technical tab' : undefined}
+                      title={isFinal && technicalFinalExtent ? 'Reflected from Final Land Extent in Technical tab (editable)' : undefined}
                       style={
                         isFinal
                           ? {
@@ -4498,7 +4517,6 @@ const LandExtentTable = ({ isGuideline = false, showSelectionOption = true }) =>
                               ...(technicalFinalExtent
                                 ? {
                                     background: 'rgba(184,134,11,0.05)',
-                                    cursor: 'not-allowed',
                                     color: 'var(--primary-gold, #B8860B)',
                                   }
                                 : {}),
@@ -5445,45 +5463,57 @@ const FinalValuationAutoFields = () => {
     background: 'rgba(184,134,11,0.04)',
     borderColor: 'rgba(184,134,11,0.3)',
     fontWeight: 600,
-    cursor: 'default',
   };
 
+  const fv = formData.finalValuation || {};
   const fields = [
-    { label: 'Final Valuation',    value: fmt(finalMarket),    hint: 'Market Value (Land + Structure + Amenities)' },
-    { label: 'Final Guide Value',  value: fmt(finalGuideline), hint: 'Guideline Land Value' },
-    { label: 'Realised Value',     value: fmt(realisedValue),  hint: '90% of Final Valuation' },
-    { label: 'Distress Value',     value: fmt(distressValue),  hint: '80% of Final Valuation' },
-    { label: 'Depreciation Cost',  value: 'N/A',               hint: 'Not applicable' },
+    { key: 'final_market_value',    label: 'Final Valuation',   autoVal: finalMarket > 0 ? String(finalMarket) : '',       hint: 'Market Value (Land + Structure + Amenities)' },
+    { key: 'final_guideline_value', label: 'Final Guide Value', autoVal: finalGuideline > 0 ? String(finalGuideline) : '', hint: 'Guideline Land Value' },
+    { key: 'distress_value',        label: 'Realised Value',    autoVal: realisedValue > 0 ? String(realisedValue) : '',   hint: '90% of Final Valuation' },
+    { key: 'forced_sale_value',     label: 'Distress Value',    autoVal: distressValue > 0 ? String(distressValue) : '',   hint: '80% of Final Valuation' },
+    { key: 'depreciated_cost',      label: 'Depreciation Cost', autoVal: 'N/A',                                            hint: 'Not applicable' },
   ];
 
   return (
     <div className={styles.formGrid}>
-      {fields.map(({ label, value, hint }) => (
-        <div key={label} className={styles.inputStack}>
-          <label className={styles.label} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            {label}
-            <span style={{ fontSize: '0.7rem', padding: '1px 6px', borderRadius: '8px', background: 'rgba(184,134,11,0.1)', color: 'var(--primary-gold,#B8860B)', border: '1px solid rgba(184,134,11,0.2)', fontWeight: 600 }}>Auto</span>
-          </label>
-          <div className={styles.fieldWrapper}>
-            <input
-              type="text"
-              className={styles.inputField}
-              value={value}
-              readOnly
-              placeholder="—"
-              title={hint}
-              style={autoInputStyle}
-            />
+      {fields.map(({ key, label, autoVal, hint }) => {
+        const currentVal = fv[key] !== undefined && fv[key] !== null ? fv[key] : autoVal;
+        return (
+          <div key={label} className={styles.inputStack}>
+            <label className={styles.label} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              {label}
+              <span style={{ fontSize: '0.7rem', padding: '1px 6px', borderRadius: '8px', background: 'rgba(184,134,11,0.1)', color: 'var(--primary-gold,#B8860B)', border: '1px solid rgba(184,134,11,0.2)', fontWeight: 600 }}>Auto / Manual</span>
+            </label>
+            <div className={styles.fieldWrapper}>
+              <input
+                type="text"
+                className={styles.inputField}
+                value={currentVal}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setFormData((prev) => ({
+                    ...prev,
+                    finalValuation: {
+                      ...prev.finalValuation,
+                      [key]: val,
+                    },
+                  }));
+                }}
+                placeholder="—"
+                title={hint}
+                style={autoInputStyle}
+              />
+            </div>
+            <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '3px' }}>{hint}</span>
           </div>
-          <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '3px' }}>{hint}</span>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 };
 
 const FinalValueChartTable = () => {
-  const { formData } = useFormContext();
+  const { formData, setFormData } = useFormContext();
 
   // ── Land Value ──────────────────────────────────────────────────────────────
   const landFinalRow = (() => {
@@ -5560,7 +5590,6 @@ const FinalValueChartTable = () => {
     background: '#fffbf0',
     border: '1px solid #e8d5a3',
     color: 'var(--text-primary)',
-    cursor: 'not-allowed',
     fontWeight: '500',
   };
 
@@ -5568,29 +5597,45 @@ const FinalValueChartTable = () => {
     background: 'rgba(184,134,11,0.07)',
     border: '1px solid rgba(184,134,11,0.35)',
     color: 'var(--primary-gold, #B8860B)',
-    cursor: 'not-allowed',
     fontWeight: '700',
   };
 
-  const renderCell = (val, isSummary = false) => (
-    <input
-      type="text"
-      className={styles.inputField}
-      value={fmt(val)}
-      placeholder="₹ 0"
-      readOnly
-      style={isSummary ? summaryStyle : (val ? readOnlyStyle : {})}
-    />
-  );
+  const chartOverrides = formData.finalValueChartOverrides || {};
+
+  const renderCell = (cellKey, val, isSummary = false) => {
+    const overrideVal = chartOverrides[cellKey];
+    const displayVal = overrideVal !== undefined && overrideVal !== null
+      ? overrideVal
+      : fmt(val);
+    return (
+      <input
+        type="text"
+        className={styles.inputField}
+        value={displayVal}
+        placeholder="₹ 0"
+        onChange={(e) => {
+          const nextVal = e.target.value;
+          setFormData((prev) => ({
+            ...prev,
+            finalValueChartOverrides: {
+              ...(prev.finalValueChartOverrides || {}),
+              [cellKey]: nextVal,
+            },
+          }));
+        }}
+        style={isSummary ? summaryStyle : (displayVal ? readOnlyStyle : {})}
+      />
+    );
+  };
 
   // ── Build rows ───────────────────────────────────────────────────────────────
   const fixedRows = [
-    { label: 'Land Value',       market: landNum,       guideline: guidelineNum, summary: false },
-    { label: 'Structure Value',  market: structureNum,  guideline: '',           summary: false },
-    { label: 'Total Amenities',  market: totalAmenities,guideline: '',           summary: false },
-    { label: 'Total Value',      market: totalValue,    guideline: guidelineNum, summary: true  },
-    { label: 'Realised Value',   market: realisedValue, guideline: '',           summary: true  },
-    { label: 'Distress Value',   market: distressValue, guideline: '',           summary: true  },
+    { key: 'land',      label: 'Land Value',       market: landNum,       guideline: guidelineNum, summary: false },
+    { key: 'structure', label: 'Structure Value',  market: structureNum,  guideline: '',           summary: false },
+    { key: 'amenities', label: 'Total Amenities',  market: totalAmenities,guideline: '',           summary: false },
+    { key: 'total',     label: 'Total Value',      market: totalValue,    guideline: guidelineNum, summary: true  },
+    { key: 'realised',  label: 'Realised Value',   market: realisedValue, guideline: '',           summary: true  },
+    { key: 'distress',  label: 'Distress Value',   market: distressValue, guideline: '',           summary: true  },
   ];
 
   const allRows = fixedRows;
@@ -5608,8 +5653,8 @@ const FinalValueChartTable = () => {
         {allRows.map((row, idx) => (
           <tr key={idx} style={{ background: row.summary ? 'rgba(184,134,11,0.04)' : 'transparent' }}>
             <td style={{ fontSize: '0.95rem', fontWeight: row.summary ? '700' : '600', color: row.summary ? 'var(--primary-gold,#B8860B)' : 'var(--text-primary)', paddingRight: '15px' }}>{row.label}</td>
-            <td>{renderCell(row.market, row.summary)}</td>
-            <td>{renderCell(row.guideline, row.summary)}</td>
+            <td>{renderCell(`${row.key}_market`, row.market, row.summary)}</td>
+            <td>{renderCell(`${row.key}_guideline`, row.guideline, row.summary)}</td>
           </tr>
         ))}
       </tbody>
