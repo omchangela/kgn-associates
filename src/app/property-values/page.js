@@ -2784,7 +2784,6 @@ const MeasurementMatchingCard = ({
     const updated = cards.map((c, i) => (i === cardIdx ? {
       ...c,
       description,
-      spec_description: description,
     } : c));
     updateCards(updated);
   };
@@ -3312,8 +3311,8 @@ const MeasurementMatchingCard = ({
                   <textarea
                     rows={2}
                     placeholder="Enter description..."
-                    value={card.description ?? ''}
-                    onChange={(e) => updateDescription(cardIdx, e.target.value)}
+                    value={card.measurement_description ?? ''}
+                    onChange={(e) => updateCardField(cardIdx, 'measurement_description', e.target.value)}
                     className={styles.textarea}
                     style={{
                       width: '100%',
@@ -3425,13 +3424,10 @@ const MeasurementMatchingCard = ({
                       type="text"
                       placeholder="Description"
                       className={styles.inputField}
-                      value={card.spec_description ?? card.description ?? ''}
-                      onChange={(e) => {
-                        updateCardField(cardIdx, 'spec_description', e.target.value);
-                        updateDescription(cardIdx, e.target.value);
-                      }}
+                      value={card.spec_description ?? ''}
+                      onChange={(e) => updateCardField(cardIdx, 'spec_description', e.target.value)}
                       style={{ flex: 1, padding: '7px 12px', fontSize: '0.875rem' }}
-                      title="Reflected from Description above"
+                      title="Specification Description"
                     />
                     <input
                       type="text"
