@@ -2,12 +2,9 @@
 import { useEffect, useRef } from 'react';
 
 /**
- * MapPicker — interactive Leaflet map for selecting GPS coordinates.
+ * MapPicker — interactive map using Google Maps tiles (Roadmap + Hybrid/Satellite)
+ * with Leaflet for click-to-pick & draggable pin coordinate selection.
  * Loaded via dynamic(..., { ssr: false }) to avoid Next.js SSR issues.
- *
- * Fix: React StrictMode mounts → unmounts → remounts in dev, leaving a stale
- * _leaflet_id on the DOM node. We clear it before each init so Leaflet
- * never throws "Map container is already initialized."
  */
 export default function MapPicker({ lat, lng, onChange }) {
   const containerRef = useRef(null);
@@ -39,18 +36,15 @@ export default function MapPicker({ lat, lng, onChange }) {
 
       // ── StrictMode fix: clear stale Leaflet instance on the DOM node ──────
       if (containerRef.current._leaflet_id) {
-        // If a previous map instance exists on the ref, remove it properly
         if (mapRef.current) {
           mapRef.current.remove();
-          mapRef.current   = null;
+          mapRef.current    = null;
           markerRef.current = null;
         }
-        // Leaflet sets _leaflet_id on the container div; reset it so a fresh
-        // map can be created without the "already initialized" error.
         delete containerRef.current._leaflet_id;
       }
 
-      if (mapRef.current) return; // already initialised (should not happen, but guard)
+      if (mapRef.current) return;
 
       // Fix default marker icon path broken by webpack bundling
       delete Leaflet.Icon.Default.prototype._getIconUrl;
@@ -60,16 +54,30 @@ export default function MapPicker({ lat, lng, onChange }) {
         shadowUrl:      'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
       });
 
-      const map = Leaflet.map(containerRef.current, {
-        center:      [parsedLat, parsedLng],
-        zoom:        15,
-        zoomControl: true,
+      const googleRoadmap = Leaflet.tileLayer('https://{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+        maxZoom: 21,
+        subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+        attribution: '© Google Maps',
       });
 
-      Leaflet.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-        maxZoom: 19,
-      }).addTo(map);
+      const googleHybrid = Leaflet.tileLayer('https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
+        maxZoom: 21,
+        subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
+        attribution: '© Google Maps',
+      });
+
+      const map = Leaflet.map(containerRef.current, {
+        center:      [parsedLat, parsedLng],
+        zoom:        16,
+        zoomControl: true,
+        layers:      [googleRoadmap],
+      });
+
+      Leaflet.control.layers(
+        { 'Google Map': googleRoadmap, 'Google Satellite': googleHybrid },
+        null,
+        { position: 'topright' }
+      ).addTo(map);
 
       const marker = Leaflet.marker([parsedLat, parsedLng], { draggable: true }).addTo(map);
       marker.bindPopup('Drag the pin or click the map to set location').openPopup();

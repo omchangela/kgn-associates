@@ -68,6 +68,8 @@ const PropertyValues = () => {
   const [allowEmployeeEdit, setAllowEmployeeEdit] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
   const [kgnCaseId, setKgnCaseId] = useState('');
+  const [locatingGps, setLocatingGps] = useState(false);
+  const [gpsAccuracyNote, setGpsAccuracyNote] = useState('');
   const tabContentRef = useRef(null);
 
   const defaultTabConfig = {
@@ -1734,22 +1736,77 @@ const PropertyValues = () => {
                         <h2 className={styles.sectionHeading} style={{ margin: 0 }}>Gps Co-Ordinates:</h2>
                         <button
                           type="button"
+                          disabled={locatingGps}
                           onClick={() => {
-                            if (typeof window !== 'undefined' && navigator.geolocation) {
-                              navigator.geolocation.getCurrentPosition(
-                                (pos) => {
-                                  updateField('locationDetails', 'latitude', String(pos.coords.latitude));
-                                  updateField('locationDetails', 'longitude', String(pos.coords.longitude));
-                                },
-                                (err) => {
-                                  console.warn('Geolocation error:', err);
-                                  alert('Unable to retrieve location automatically. Please enter coordinates manually.');
-                                },
-                                { enableHighAccuracy: true, timeout: 10000 }
-                              );
-                            } else {
+                            if (typeof window === 'undefined' || !navigator.geolocation) {
                               alert('Geolocation is not supported by your browser.');
+                              return;
                             }
+                            setLocatingGps(true);
+                            setGpsAccuracyNote('Fetching high-accuracy GPS location...');
+                            let bestPos = null;
+                            let finished = false;
+                            let watchId = null;
+                            let timerId = null;
+
+                            const finish = (pos) => {
+                              if (finished) return;
+                              finished = true;
+                              if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+                              if (timerId) clearTimeout(timerId);
+                              setLocatingGps(false);
+
+                              if (pos) {
+                                const lat = pos.coords.latitude.toFixed(6);
+                                const lng = pos.coords.longitude.toFixed(6);
+                                const acc = Math.round(pos.coords.accuracy || 0);
+                                updateField('locationDetails', 'latitude', lat);
+                                updateField('locationDetails', 'longitude', lng);
+                                if (acc > 500) {
+                                  const km = (acc / 1000).toFixed(1);
+                                  setGpsAccuracyNote(`⚠️ Approximate network/IP location (±${km} km). If on desktop/Wi-Fi without GPS, drag the map pin or enter coordinates manually.`);
+                                } else {
+                                  setGpsAccuracyNote(`✓ Location locked (±${acc} m accuracy)`);
+                                }
+                              }
+                            };
+
+                            watchId = navigator.geolocation.watchPosition(
+                              (pos) => {
+                                if (!bestPos || pos.coords.accuracy < bestPos.coords.accuracy) {
+                                  bestPos = pos;
+                                }
+                                if (pos.coords.accuracy <= 30) {
+                                  finish(pos);
+                                }
+                              },
+                              (err) => {
+                                if (bestPos) {
+                                  finish(bestPos);
+                                  return;
+                                }
+                                finished = true;
+                                if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+                                if (timerId) clearTimeout(timerId);
+                                setLocatingGps(false);
+                                setGpsAccuracyNote('');
+                                console.warn('Geolocation error:', err);
+                                alert('Unable to retrieve location automatically. Please allow location permission or select on map.');
+                              },
+                              { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
+                            );
+
+                            timerId = setTimeout(() => {
+                              if (bestPos) {
+                                finish(bestPos);
+                              } else if (!finished) {
+                                finished = true;
+                                if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+                                setLocatingGps(false);
+                                setGpsAccuracyNote('');
+                                alert('Location request timed out. Please select on map or enter coordinates manually.');
+                              }
+                            }, 5000);
                           }}
                           style={{
                             padding: '6px 14px',
@@ -1759,16 +1816,22 @@ const PropertyValues = () => {
                             background: 'rgba(59, 130, 246, 0.15)',
                             color: '#60a5fa',
                             border: '1px solid rgba(59, 130, 246, 0.3)',
-                            cursor: 'pointer',
+                            cursor: locatingGps ? 'wait' : 'pointer',
+                            opacity: locatingGps ? 0.7 : 1,
                             display: 'flex',
                             alignItems: 'center',
                             gap: '6px',
                           }}
                           title="Fetch device GPS coordinates"
                         >
-                          <span>📍 Get Current Location</span>
+                          <span>{locatingGps ? '⏳ Locating...' : '📍 Get Current Location'}</span>
                         </button>
                       </div>
+                      {gpsAccuracyNote && (
+                        <div style={{ fontSize: '0.78rem', marginBottom: '10px', color: gpsAccuracyNote.startsWith('⚠️') ? '#d97706' : '#059669', fontWeight: 500 }}>
+                          {gpsAccuracyNote}
+                        </div>
+                      )}
                       <div className={styles.formGrid}>
                         <InputGroup label="Latitude" placeholder="Enter Latitude" section="locationDetails" field="latitude" />
                         <InputGroup label="Longitude" placeholder="Enter Longitude" section="locationDetails" field="longitude" />
